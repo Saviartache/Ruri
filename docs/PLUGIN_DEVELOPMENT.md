@@ -21,13 +21,9 @@ cargo build --release --locked -p hello-plugin
 cargo test --locked -p hello-plugin
 ```
 
-Для готовой поставки достаточно бинарника и манифеста. Завершите Ruri через `ruri --quit`. Создайте каталог по таблице и поместите в него [manifest.json](../examples/hello-plugin/manifest.json) и файл `target/release/hello-plugin` (в Windows — `hello-plugin.exe`). Сохраните право на исполнение в Unix. Устанавливайте обычные файлы без символических ссылок.
+Для готовой поставки достаточно бинарника и манифеста. Выполните `ruri --quit`, чтобы создать каталог данных с нужными правами и завершить запущенный экземпляр. В системной папке «Документы» добавьте подкаталог `Saviartache's Projects/k7m4q9x2/plugins/example.hello/`. На всех трёх платформах самостоятельные плагины устанавливаются по этой схеме.
 
-| Система | Каталог установки |
-| --- | --- |
-| macOS | `~/Library/Application Support/ruri/plugins/example.hello/` |
-| Linux | `$XDG_DATA_HOME/ruri/plugins/example.hello/`, по умолчанию `~/.local/share/ruri/plugins/example.hello/` |
-| Windows | `%LOCALAPPDATA%\ruri\plugins\example.hello\` |
+Поместите в этот каталог [manifest.json](../examples/hello-plugin/manifest.json) и файл `target/release/hello-plugin` (в Windows — `hello-plugin.exe`). Сохраните право на исполнение в Unix. Устанавливайте обычные файлы без символических ссылок.
 
 Запустите `ruri --settings`. Проверьте происхождение программы и список разрешений, включите Hello и сохраните настройки. Участие в глобальном поиске включается отдельно. При включении плагин сможет получать и запросы без префикса. Нативный код работает с правами вашего пользователя. Для удаления сначала отключите плагин, завершите Ruri и удалите его каталог.
 

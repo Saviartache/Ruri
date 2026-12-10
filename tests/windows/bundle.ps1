@@ -1,8 +1,11 @@
 param([Parameter(Mandatory)][string]$Bundle)
 
 $ErrorActionPreference = 'Stop'
-if (Test-Path (Join-Path $env:LOCALAPPDATA 'ruri/files/index-v1.sqlite')) {
-    throw 'Run this test in a clean Windows profile to protect the existing file index'
+$documents = [Environment]::GetFolderPath('MyDocuments', 'DoNotVerify')
+$project = Join-Path $documents "Saviartache's Projects\k7m4q9x2"
+$index = Join-Path $project 'files\index-v1.sqlite'
+if ((Test-Path -LiteralPath $index) -or (Test-Path -LiteralPath (Join-Path $project 'settings.json'))) {
+    throw 'Run this test in a clean Windows profile to protect existing settings and index'
 }
 $Bundle = (Get-Item -LiteralPath $Bundle).FullName
 $files = Get-ChildItem -LiteralPath $Bundle -File -Recurse
@@ -30,6 +33,7 @@ try {
     $done = $frames[1] | ConvertFrom-Json
     if ($ready.id -ne 0 -or $ready.result.ready.protocol_version -ne 1) { throw 'Initialization failed' }
     if ($done.id -ne 1 -or $done.result -ne 'none') { throw 'Shutdown failed' }
+    if (!(Test-Path -LiteralPath $index -PathType Leaf)) { throw 'Missing index in Documents' }
 } finally {
     if (!$worker.HasExited) { $worker.Kill($true) }
     $worker.Dispose()

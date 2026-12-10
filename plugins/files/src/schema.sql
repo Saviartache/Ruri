@@ -1,4 +1,5 @@
 PRAGMA journal_mode = WAL;
+PRAGMA temp_store = MEMORY;
 PRAGMA synchronous = NORMAL;
 PRAGMA cache_size = -4096;
 CREATE TABLE IF NOT EXISTS files (

@@ -3,11 +3,11 @@ use std::path::{Path, PathBuf};
 pub(crate) struct Policy {
     pub roots: Vec<PathBuf>,
     rules: Vec<String>,
-    cache: PathBuf,
+    project: PathBuf,
 }
 
 impl Policy {
-    pub fn new(roots: &str, exclusions: &str, cache: &Path) -> Result<Self, &'static str> {
+    pub fn new(roots: &str, exclusions: &str, project: &Path) -> Result<Self, &'static str> {
         let mut paths = Vec::new();
         for line in lines(roots) {
             let path = Path::new(line);
@@ -30,7 +30,7 @@ impl Policy {
         let policy = Self {
             roots: paths,
             rules,
-            cache: cache.to_owned(),
+            project: project.to_owned(),
         };
         for root in &policy.roots {
             if !policy.included(root) || root.ancestors().skip(1).any(|p| !policy.accept(p, false))
@@ -46,7 +46,7 @@ impl Policy {
     }
 
     fn accept(&self, path: &Path, apply_rules: bool) -> bool {
-        if path.starts_with(&self.cache) {
+        if path.starts_with(&self.project) {
             return false;
         }
         let Some(name) = path.file_name() else {

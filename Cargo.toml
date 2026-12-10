@@ -13,6 +13,7 @@ ruri-protocol = { path = "crates/ruri-protocol" }
 ruri-plugin-sdk = { path = "crates/ruri-plugin-sdk" }
 ruri-core = { path = "crates/ruri-core" }
 ruri-platform = { path = "crates/ruri-platform" }
+ruri-storage = { path = "crates/ruri-storage" }
 ruri-ui = { path = "crates/ruri-ui" }
 uikit = { package = "rust-ui-kit", path = "vendor/rust-ui-kit", default-features = false, features = ["tokio", "x11", "wayland", "image-without-codecs", "nerd-font"] }
 tokio = { version = "1.54.1", default-features = false }

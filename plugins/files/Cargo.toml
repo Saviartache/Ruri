@@ -15,9 +15,9 @@ path = "main.rs"
 benchmark = []
 
 [dependencies]
-dirs.workspace = true
 notify.workspace = true
 ruri-plugin-sdk.workspace = true
+ruri-storage.workspace = true
 rusqlite = { workspace = true, features = ["hooks"] }
 tokio = { workspace = true, features = ["rt"] }
 walkdir.workspace = true

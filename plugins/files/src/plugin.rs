@@ -7,7 +7,7 @@ use ruri_plugin_sdk::{
     Search, SearchResult, Settings, Value, View,
 };
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::UNIX_EPOCH;
 
@@ -20,33 +20,20 @@ struct State {
 #[derive(Default)]
 pub(crate) struct Files(Arc<Mutex<Option<State>>>);
 
-fn cache_dir() -> Result<PathBuf, RpcError> {
-    let path = dirs::cache_dir()
-        .ok_or_else(|| RpcError::new("No local cache directory"))?
-        .join("ruri/files");
-    let mut builder = fs::DirBuilder::new();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::DirBuilderExt;
-        builder.mode(0o700);
-    }
-    builder
-        .recursive(true)
-        .create(&path)
-        .map_err(|_| RpcError::new("Cannot create the index directory"))?;
-    if path.is_symlink() {
-        return Err(RpcError::new("Invalid index directory"));
-    }
-    path.canonicalize()
-        .map_err(|_| RpcError::new("Cannot access the index directory"))
-}
-
 impl State {
     fn new(settings: Settings) -> Result<Self, RpcError> {
-        let cache = cache_dir()?;
+        let project = ruri_storage::root()
+            .and_then(fs::canonicalize)
+            .map_err(|_| RpcError::new("Cannot access Ruri storage in Documents"))?;
         let roots = settings.get("roots").map_or("", String::as_str);
         let rules = settings.get("exclusions").map_or("", String::as_str);
-        let policy = Arc::new(Policy::new(roots, rules, &cache).map_err(RpcError::new)?);
+        let policy = Arc::new(Policy::new(roots, rules, &project).map_err(RpcError::new)?);
+        let cache = project.join("files");
+        fs::create_dir_all(&cache)
+            .map_err(|_| RpcError::new("Cannot create the index directory"))?;
+        if cache.is_symlink() {
+            return Err(RpcError::new("Invalid index directory"));
+        }
         let path = cache.join("index-v1.sqlite");
         if path.is_symlink() {
             return Err(RpcError::new("Invalid index file"));

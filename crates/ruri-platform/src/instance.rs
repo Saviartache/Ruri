@@ -2,6 +2,7 @@ use crate::Control;
 use interprocess::local_socket::tokio::{Stream, prelude::*};
 use std::fs::{File, TryLockError};
 use std::io::{self, ErrorKind};
+use std::path::Path;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::mpsc::Sender;
@@ -26,17 +27,24 @@ pub struct Instance {
     _lease: File,
 }
 
-/// Called once before Iced starts. Only the forwarding CLI needs a temporary reactor.
+/// Call once before starting threads. Long Unix socket paths require the private
+/// project directory to stay current for the lifetime of the process.
+/// Only the forwarding CLI needs a temporary reactor.
 /// A stopped daemon stays stopped for quit and version commands.
 pub fn acquire(command: Control) -> Result<Option<Instance>, String> {
     if command == Control::Version {
         return Ok(None);
     }
-    claim(command, "ruri").map_err(|error| format!("Local instance: {error}"))
+    ruri_storage::root()
+        .and_then(|dir| claim(command, "ruri", &dir))
+        .map_err(|error| format!("Local instance: {error}"))
 }
 
-fn claim(command: Control, name: &str) -> io::Result<Option<Instance>> {
-    let endpoint = Endpoint::new(name)?;
+fn claim(command: Control, name: &str, dir: &Path) -> io::Result<Option<Instance>> {
+    let endpoint = Endpoint::new(name, dir)?;
+    if endpoint.lock.is_symlink() {
+        return Err(ErrorKind::PermissionDenied.into());
+    }
     let lease = File::options()
         .read(true)
         .write(true)

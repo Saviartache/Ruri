@@ -5,8 +5,8 @@ use interprocess::local_socket::{
 use rustix::process::geteuid;
 use std::fs;
 use std::io::{self, ErrorKind};
-use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt};
-use std::path::PathBuf;
+use std::os::unix::fs::{FileTypeExt, MetadataExt};
+use std::path::{Path, PathBuf};
 
 pub(super) struct Endpoint {
     pub lock: PathBuf,
@@ -14,23 +14,16 @@ pub(super) struct Endpoint {
 }
 
 impl Endpoint {
-    pub fn new(name: &str) -> io::Result<Self> {
-        let uid = geteuid().as_raw();
-        // Keep sun_path short even when the home or TMPDIR path is very long.
-        let dir = PathBuf::from(format!("/tmp/ruri-{uid}"));
-        match fs::DirBuilder::new().mode(0o700).create(&dir) {
-            Err(e) if e.kind() != ErrorKind::AlreadyExists => return Err(e),
-            _ => {}
-        }
-        let meta = dir.symlink_metadata()?;
-        if !meta.is_dir() || meta.uid() != uid || meta.mode() & 0o077 != 0 {
-            return Err(ErrorKind::PermissionDenied.into());
-        }
+    pub fn new(name: &str, dir: &Path) -> io::Result<Self> {
         let base = dir.join(format!("{name}-{}", session()));
-        Ok(Self {
-            lock: base.with_extension("lock"),
-            socket: base.with_extension("sock"),
-        })
+        let lock = base.with_extension("lock");
+        let mut socket = base.with_extension("sock");
+        // sun_path is only 104 bytes on macOS. Startup precedes all worker threads.
+        if socket.as_os_str().len() >= 104 {
+            std::env::set_current_dir(dir)?;
+            socket = PathBuf::from(socket.file_name().ok_or(ErrorKind::InvalidInput)?);
+        }
+        Ok(Self { lock, socket })
     }
 
     pub fn name(&self) -> io::Result<Name<'_>> {

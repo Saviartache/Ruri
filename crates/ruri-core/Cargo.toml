@@ -8,7 +8,7 @@ rust-version.workspace = true
 ruri-protocol = { workspace = true, features = ["io"] }
 serde.workspace = true
 serde_json.workspace = true
-dirs.workspace = true
+ruri-storage.workspace = true
 tokio = { workspace = true, features = ["rt", "process", "macros", "time", "io-util", "sync"] }
 
 [[test]]

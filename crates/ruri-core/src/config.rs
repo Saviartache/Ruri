@@ -246,9 +246,8 @@ fn collect_plugins(
     (plugins.into_values().collect(), warnings)
 }
 
-/// Platform-specific configuration and external plugin roots.
+/// User settings and standalone plugins share the application's private directory.
 pub fn paths() -> io::Result<(PathBuf, PathBuf)> {
-    let config = dirs::config_dir().ok_or(io::ErrorKind::NotFound)?;
-    let data = dirs::data_local_dir().ok_or(io::ErrorKind::NotFound)?;
-    Ok((config.join("ruri/settings.json"), data.join("ruri/plugins")))
+    let root = ruri_storage::root()?;
+    Ok((root.join("settings.json"), root.join("plugins")))
 }

@@ -37,6 +37,7 @@ impl Index {
         let connection =
             Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
         connection.busy_timeout(Duration::from_millis(250))?;
+        connection.execute_batch("PRAGMA temp_store = MEMORY;")?;
         Ok(Self { connection })
     }
 

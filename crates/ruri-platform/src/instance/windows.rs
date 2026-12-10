@@ -7,7 +7,7 @@ use interprocess::os::windows::{
 };
 use std::io::{self, ErrorKind};
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::ptr::null_mut;
 use widestring::{U16CStr, U16CString};
 use windows_sys::Win32::{
@@ -26,13 +26,9 @@ pub(super) struct Endpoint {
 }
 
 impl Endpoint {
-    pub fn new(name: &str) -> io::Result<Self> {
+    pub fn new(name: &str, dir: &Path) -> io::Result<Self> {
         let owner = Owner::for_pid(std::process::id())?;
         let pipe = format!("{name}-{}-{}", owner.sid, owner.session);
-        let dir = dirs::data_local_dir()
-            .ok_or(ErrorKind::NotFound)?
-            .join("Ruri");
-        std::fs::create_dir_all(&dir)?;
         Ok(Self {
             lock: dir.join(format!("{pipe}.lock")),
             pipe,

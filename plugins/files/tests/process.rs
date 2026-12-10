@@ -5,6 +5,7 @@ use ruri_plugin_sdk::{
     VERSION, read_frame, write_frame,
 };
 use std::fs;
+use std::os::unix::fs::DirBuilderExt;
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::time::Duration;
@@ -79,11 +80,19 @@ async fn scenario() {
     let path = std::env::temp_dir().join(format!("ruri-service-{}", std::process::id()));
     fs::create_dir(&path).unwrap();
     let home = Workspace(path.canonicalize().unwrap());
-    let root = home.0.join("documents");
+    let root = home.0.join("Documents");
     fs::create_dir(&root).unwrap();
+    let project = root.join("Saviartache's Projects/k7m4q9x2");
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&project)
+        .unwrap();
+    fs::write(project.join("settings.json"), "{}").unwrap();
     fs::write(root.join("seed"), "").unwrap();
     let mut child = Command::new(env!("CARGO_BIN_EXE_ruri-files"))
         .env("HOME", &home.0)
+        .env("XDG_CONFIG_HOME", home.0.join("config"))
         .env("XDG_CACHE_HOME", home.0.join("cache"))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -103,7 +112,12 @@ async fn scenario() {
         })
         .await;
     assert!(matches!(ready, Outcome::Ready { .. }));
+    assert!(project.join("files/index-v1.sqlite").is_file());
+    assert!(!home.0.join("cache/ruri").exists());
+    assert!(!home.0.join("Library/Caches/ruri").exists());
     session.await_count("seed", 1).await;
+    session.await_count("settings.json", 0).await;
+    session.await_count("index-v1.sqlite", 0).await;
     let file = root.join("Отчёт.pdf");
     fs::write(&file, "").unwrap();
     let results = session.await_count("чёт ext:pdf", 1).await;

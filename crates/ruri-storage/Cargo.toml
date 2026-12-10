@@ -1,0 +1,11 @@
+[package]
+name = "ruri-storage"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+dirs.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true
