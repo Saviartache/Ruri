@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-iced = { workspace = true, features = ["image-without-codecs"] }
+uikit.workspace = true
 ruri-core.workspace = true
 ruri-platform.workspace = true
 ruri-protocol.workspace = true

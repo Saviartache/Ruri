@@ -6,6 +6,7 @@ use iced::keyboard::{
 };
 use iced::{Size, Subscription, event, stream};
 use preferences::Change;
+use uikit::window::frame;
 
 #[derive(Default)]
 pub(super) struct Window {
@@ -147,12 +148,15 @@ impl App {
             #[cfg(target_os = "linux")]
             platform_specific: window::settings::PlatformSpecific {
                 application_id: "ruri".into(),
-                ..Default::default()
+                ..frame::platform()
             },
+            #[cfg(not(target_os = "linux"))]
+            platform_specific: frame::platform(),
             visible,
-            min_size: Some(Size::new(520., 320.)),
+            min_size: Some(frame::outer(Size::new(520., 320.))),
             position: window::Position::Centered,
             decorations: false,
+            transparent: true,
             level: window::Level::AlwaysOnTop,
             exit_on_close_request: false,
             ..Default::default()
@@ -183,11 +187,12 @@ impl App {
     }
 
     fn size(&self) -> Size {
-        if self.preferences.is_some() || !self.session.pages.is_empty() {
+        let inner = if self.preferences.is_some() || !self.session.pages.is_empty() {
             Size::new(850., 590.)
         } else {
             Size::new(740., 450.)
-        }
+        };
+        frame::outer(inner)
     }
 
     pub(super) fn resize(&self) -> Task<Message> {

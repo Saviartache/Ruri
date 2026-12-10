@@ -38,13 +38,22 @@ impl App {
 
     pub(super) fn step(&mut self, dy: isize, dx: isize) -> Task<Message> {
         if let Some(i) = self.menu {
-            self.menu = Some(shift(i, dy, self.actions().len()));
-            return Task::none();
+            let next = shift(i, dy, self.actions().len());
+            self.menu = Some(next);
+            return operation::scroll_to(
+                "actions",
+                operation::AbsoluteOffset {
+                    x: None,
+                    y: Some(next.saturating_sub(2) as f32 * uikit::control::CONTROL_HEIGHT),
+                },
+            );
         }
         let (row, col, height) = if let Some(page) = self.session.pages.last_mut() {
             let (len, cols, height) = match &page.view {
-                View::List { items, .. } => (items.len(), 1, 54.),
-                View::Table { columns, rows, .. } => (rows.len(), columns.len(), 36.),
+                View::List { items, .. } => (items.len(), 1, display::ROW_HEIGHT),
+                View::Table { columns, rows, .. } => {
+                    (rows.len(), columns.len(), uikit::control::CONTROL_HEIGHT)
+                }
                 _ => return Task::none(),
             };
             page.selected = shift(page.selected, dy, len);
@@ -56,12 +65,12 @@ impl App {
             }
             let s = &mut self.session.search;
             s.selected = shift(s.selected, dy, s.results.len());
-            (s.selected, 0, 54.)
+            (s.selected, 0, display::ROW_HEIGHT)
         };
         operation::scroll_to(
             "results",
             operation::AbsoluteOffset {
-                x: Some(col.saturating_sub(2) as f32 * 180.),
+                x: Some(col.saturating_sub(2) as f32 * pages::CELL_WIDTH),
                 y: Some(row.saturating_sub(3) as f32 * height),
             },
         )
@@ -178,7 +187,7 @@ impl App {
                 .get(page.selected)
                 .and_then(|r| r.cells.get(page.column))
         {
-            return iced::clipboard::write(pages::value(cell));
+            return iced::clipboard::write(pages::value(cell).into_owned());
         }
         Task::none()
     }

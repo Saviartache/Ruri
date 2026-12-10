@@ -1,5 +1,6 @@
 [workspace]
 members = ["crates/*", "plugins/files", "examples/hello-plugin"]
+exclude = ["vendor/rust-ui-kit"]
 resolver = "3"
 
 [workspace.package]
@@ -13,7 +14,7 @@ ruri-plugin-sdk = { path = "crates/ruri-plugin-sdk" }
 ruri-core = { path = "crates/ruri-core" }
 ruri-platform = { path = "crates/ruri-platform" }
 ruri-ui = { path = "crates/ruri-ui" }
-iced = { version = "0.14.0", default-features = false, features = ["tiny-skia", "tokio", "x11", "wayland"] }
+uikit = { package = "rust-ui-kit", path = "vendor/rust-ui-kit", default-features = false, features = ["tokio", "x11", "wayland", "image-without-codecs", "nerd-font"] }
 tokio = { version = "1.54.1", default-features = false }
 interprocess = "2.4.11"
 global-hotkey = "0.11.0"

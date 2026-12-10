@@ -20,6 +20,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          submodules: recursive
+          token: ${{ secrets.UI_KIT_READ_TOKEN || github.token }}
           persist-credentials: false
       - name: Install Linux window system dependencies
         if: runner.os == 'Linux'
@@ -33,11 +35,12 @@ jobs:
         shell: bash
         run: |
           graph="$(cargo tree --workspace --locked --prefix none)"
-          if grep -E '^(iced_wgpu|wgpu|wgpu-core|wgpu-hal|gtk|gtk4|gtk-sys|gtk4-sys|libappindicator) v' <<< "$graph"; then
+          if grep -E '^(iced_tiny_skia|gtk|gtk4|gtk-sys|gtk4-sys|libappindicator) v' <<< "$graph"; then
             echo 'Unexpected renderer or tray dependency'
             exit 1
           fi
-          grep -E '^iced_tiny_skia v' <<< "$graph"
+          grep -E '^rust-ui-kit v' <<< "$graph"
+          grep -E '^iced_wgpu v' <<< "$graph"
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
       - run: cargo build --workspace --release --locked

@@ -1,4 +1,4 @@
-//! Native Iced daemon.
+//! Native launcher built with rust-ui-kit.
 mod actions;
 mod display;
 mod fields;
@@ -9,6 +9,7 @@ mod shell;
 #[cfg(test)]
 #[path = "../tests/interaction/mod.rs"]
 mod tests;
+mod theme;
 
 use iced::widget::{operation, text_editor};
 use iced::{Task, Theme, keyboard, window};
@@ -22,6 +23,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use tokio::sync::mpsc;
+use uikit::iced;
 
 type Editors = BTreeMap<String, text_editor::Content>;
 type Element<'a> = iced::Element<'a, Message>;
@@ -48,9 +50,13 @@ enum Message {
     Edit(String, text_editor::Action),
     Preferences(preferences::Change),
     Saved(Result<(), String>),
+    SwitchTheme,
+    ThemeSaved(Result<(), String>),
     OpenedPath(Result<(), String>),
     Copy(String),
     Drag,
+    Minimize,
+    Resize,
     Idle,
 }
 
@@ -64,6 +70,7 @@ struct App {
     quitting: bool,
     config_path: PathBuf,
     config: Config,
+    saving_theme: bool,
     plugins: Vec<Plugin>,
     preferences: Option<preferences::Draft>,
     session: Session,
@@ -96,7 +103,9 @@ pub fn run(
         App::view,
     )
     .title("Ruri")
-    .theme(display::theme)
+    .theme(theme::palette)
+    .style(theme::root)
+    .font(uikit::font::NERD_FONT_BYTES)
     .subscription(App::subscription)
     .run()
 }
@@ -114,6 +123,7 @@ impl App {
             quitting: false,
             config_path,
             config,
+            saving_theme: false,
             plugins,
             preferences: None,
             session: Session::default(),
@@ -199,10 +209,22 @@ impl App {
             Message::Edit(id, action) => self.edit(id, action),
             Message::Preferences(change) => return self.preferences(change),
             Message::Saved(result) => return self.saved(result),
+            Message::SwitchTheme => return self.switch_theme(),
+            Message::ThemeSaved(result) => self.theme_saved(result),
             Message::OpenedPath(Ok(())) => return self.control(Control::Hide),
             Message::OpenedPath(Err(e)) => self.notice = e,
             Message::Copy(text) => return iced::clipboard::write(text),
             Message::Drag => return self.window.id.map(window::drag).unwrap_or_default(),
+            Message::Minimize => {
+                if let Some(id) = self.window.id {
+                    return window::minimize(id, true);
+                }
+            }
+            Message::Resize => {
+                if let Some(id) = self.window.id {
+                    return window::drag_resize(id, window::Direction::SouthEast);
+                }
+            }
             Message::Opened(_) | Message::Window(..) | Message::Menu | Message::Idle => {}
         }
         Task::none()

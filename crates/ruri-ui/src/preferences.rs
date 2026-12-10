@@ -1,7 +1,11 @@
 use super::*;
-use iced::widget::{button, column, row, scrollable, slider, space, text, text_input, toggler};
+use iced::widget::{column, row, scrollable, text};
 use iced::{Center, Fill};
-use ruri_protocol::Kind;
+use ruri_protocol::{Kind, Mode};
+use uikit::layout::gap;
+use uikit::scrollbar;
+use uikit::tokens::type_scale;
+use uikit::widgets::{Badge, Button, Card, Slider, TextInput, Toggle};
 
 mod keys;
 
@@ -28,6 +32,10 @@ pub(super) enum Change {
 }
 
 impl Draft {
+    pub(super) fn dark(&self) -> bool {
+        self.config.dark
+    }
+
     pub fn set(&mut self, id: String, value: String) {
         if let Some((index, key)) = id.split_once('/')
             && let Ok(i) = index.parse::<usize>()
@@ -40,76 +48,80 @@ impl Draft {
 
     pub fn view(&self) -> Element<'_> {
         let config = &self.config;
-        let section = |s: &'static str| text(s).size(19);
-        let mut content = column![
-            section("General"),
-            text("Ruri stays available from the tray and the command line.").size(14),
-            section("Appearance"),
-            toggler(config.dark)
-                .label("Dark theme")
-                .on_toggle(|v| msg(Change::Dark(v))),
-            section("Shortcuts"),
-            text_input("Alt+Space", &config.shortcut)
-                .padding(9)
-                .on_input(|s| msg(Change::Shortcut(s))),
-            section("Plugins"),
-            text("Enable only trusted native programs. Global search shares your queries.")
-                .size(14)
+        let delay = config.debounce_ms as u16;
+        let general = column![
+            text("General").size(type_scale::TITLE),
+            text("Ruri stays available from the tray and the command line.").size(type_scale::LEAD),
+            text("Global shortcut").size(type_scale::LEAD),
+            TextInput::new("Alt+Space", &config.shortcut).on_input(|s| msg(Change::Shortcut(s))),
+            text(format!("Input delay · {} ms", config.debounce_ms)).size(type_scale::LEAD),
+            Slider::new(0..=500, delay, |v| msg(Change::Delay(v))),
+            Toggle::new(config.keep_window)
+                .label("Keep window in memory when hidden")
+                .on_toggle(|v| msg(Change::Retain(v))),
         ]
-        .padding(16)
-        .spacing(14);
+        .spacing(gap::SM);
+        let mut content = column![
+            Card::new(general),
+            text("Plugins").size(type_scale::TITLE),
+            text("Enable only trusted native programs. Global search shares your queries.")
+                .size(type_scale::LEAD),
+        ]
+        .padding(scrollbar::safe(gap::LG))
+        .spacing(gap::MD);
         for (i, p) in self.plugins.iter().enumerate() {
-            let m = &p.manifest;
-            content = content
-                .push(
-                    row![
-                        text(format!("{}   {}", m.name, m.version)).size(17),
-                        space().width(Fill),
-                        toggler(p.enabled)
-                            .label("Enabled")
-                            .on_toggle(move |v| msg(Change::Enabled(i, v))),
-                        toggler(p.global)
-                            .label("Global search")
-                            .on_toggle(move |v| msg(Change::Global(i, v))),
-                    ]
-                    .spacing(16)
-                    .align_y(Center),
-                )
-                .push(text(format!("{} · {:?}", m.id, m.permissions)).size(13))
-                .push(text(p.executable.display().to_string()).size(12));
-            for f in &m.settings {
-                content = content.push(fields::field(
-                    f,
-                    format!("{i}/{}", f.id),
-                    &p.settings,
-                    &self.editors,
-                ));
-            }
-            for c in m
-                .commands
-                .iter()
-                .filter(|c| c.mode == ruri_protocol::Mode::Action)
-            {
-                content = content.push(
-                    button(text(&c.title).size(14))
-                        .style(button::secondary)
-                        .on_press_maybe(p.enabled.then(|| msg(Change::Command(i, c.id.clone())))),
-                );
-            }
+            content = content.push(self.plugin(i, p));
         }
-        content = content
-            .push(section("Search"))
-            .push(text(format!("Input delay · {} ms", config.debounce_ms)).size(14))
-            .push(slider(0..=500, config.debounce_ms as u16, |v| {
-                msg(Change::Delay(v))
-            }))
-            .push(section("Advanced"))
-            .push(
-                toggler(config.keep_window)
-                    .label("Keep window in memory when hidden")
-                    .on_toggle(|v| msg(Change::Retain(v))),
+        scrollable(content)
+            .direction(scrollbar::vertical())
+            .style(scrollbar::style())
+            .height(Fill)
+            .into()
+    }
+
+    fn plugin<'a>(&'a self, i: usize, p: &'a Plugin) -> Element<'a> {
+        let m = &p.manifest;
+        let heading = row![
+            text(&m.name)
+                .size(type_scale::TITLE)
+                .wrapping(text::Wrapping::WordOrGlyph)
+                .width(Fill),
+            Badge::new(&m.version),
+            Toggle::new(p.enabled)
+                .label("Enabled")
+                .on_toggle(move |v| msg(Change::Enabled(i, v))),
+            Toggle::new(p.global)
+                .label("Global search")
+                .on_toggle(move |v| msg(Change::Global(i, v))),
+        ]
+        .spacing(gap::MD)
+        .align_y(Center);
+        let mut content = column![
+            heading,
+            text(format!("{} · {:?}", m.id, m.permissions))
+                .size(type_scale::LEAD)
+                .wrapping(text::Wrapping::WordOrGlyph),
+            text(p.executable.display().to_string())
+                .size(type_scale::BODY)
+                .wrapping(text::Wrapping::WordOrGlyph)
+                .style(text::secondary),
+        ]
+        .spacing(gap::MD);
+        for field in &m.settings {
+            content = content.push(fields::field(
+                field,
+                format!("{i}/{}", field.id),
+                &p.settings,
+                &self.editors,
+            ));
+        }
+        for c in m.commands.iter().filter(|c| c.mode == Mode::Action) {
+            content = content.push(
+                Button::secondary(&c.title)
+                    .on_press_maybe(p.enabled.then(|| msg(Change::Command(i, c.id.clone())))),
             );
-        scrollable(content).height(Fill).into()
+        }
+        Card::new(content).into()
     }
 }
 
@@ -147,7 +159,7 @@ impl App {
     }
 
     pub(super) fn saving(&self) -> bool {
-        self.preferences.as_ref().is_some_and(|p| p.saving)
+        self.saving_theme || self.preferences.as_ref().is_some_and(|p| p.saving)
     }
 
     pub(super) fn preferences(&mut self, change: Change) -> Task<Message> {
@@ -191,6 +203,9 @@ impl App {
     }
 
     fn save(&mut self) -> Task<Message> {
+        if self.saving_theme {
+            return Task::none();
+        }
         let Some(draft) = self.preferences.as_mut() else {
             return Task::none();
         };
@@ -209,8 +224,18 @@ impl App {
         }
         draft.saving = true;
         draft.config.remember(&draft.plugins);
-        let config = draft.config.clone();
-        let path = self.config_path.clone();
+        Self::persist(
+            self.config_path.clone(),
+            draft.config.clone(),
+            Message::Saved,
+        )
+    }
+
+    pub(super) fn persist(
+        path: PathBuf,
+        config: Config,
+        done: fn(Result<(), String>) -> Message,
+    ) -> Task<Message> {
         Task::perform(
             async move {
                 tokio::task::spawn_blocking(move || config.save(&path))
@@ -218,7 +243,7 @@ impl App {
                     .map_err(|_| "Save interrupted".to_string())?
                     .map_err(|e| e.to_string())
             },
-            Message::Saved,
+            done,
         )
     }
 

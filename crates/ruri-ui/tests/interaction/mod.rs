@@ -7,6 +7,38 @@ fn app() -> App {
     App::new(PathBuf::new(), Config::default(), Vec::new())
 }
 
+#[test]
+fn theme_preview_follows_the_draft_and_back_discards_it() {
+    let mut app = app();
+    let id = window::Id::unique();
+    let initial = theme::palette(&app, id).palette();
+    app.open_preferences();
+    let _ = app.update(Message::SwitchTheme);
+    assert_ne!(
+        initial.background,
+        theme::palette(&app, id).palette().background
+    );
+    assert!(app.config.dark);
+    let _ = app.back();
+    assert_eq!(
+        initial.background,
+        theme::palette(&app, id).palette().background
+    );
+}
+
+#[test]
+fn theme_write_is_serialized_and_failure_restores_the_saved_theme() {
+    let mut app = app();
+    let _ = app.update(Message::SwitchTheme);
+    assert!(!app.config.dark);
+    let _ = app.update(Message::SwitchTheme);
+    assert!(!app.config.dark);
+    let _ = app.update(Message::ThemeSaved(Err("write failed".into())));
+    assert!(app.config.dark);
+    assert_eq!(app.notice, "write failed");
+    assert!(!app.saving());
+}
+
 fn field(id: &str, kind: Kind) -> Field {
     Field {
         id: id.into(),

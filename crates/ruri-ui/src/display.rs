@@ -1,60 +1,29 @@
 use super::*;
-use iced::widget::{
-    button, column, container, image, mouse_area, row, rule, scrollable, space, text, text_input,
-};
-use iced::{Center, Fill, border, color, theme::Palette};
-use ruri_protocol::{Icon, SearchResult, View};
+use iced::widget::{column, container, image, row, scrollable, text};
+use iced::{Center, Fill};
+use ruri_protocol::{Icon, SearchResult};
 use std::sync::LazyLock;
+use uikit::font::{glyph, icon};
+use uikit::layout::{Sizable, gap};
+use uikit::scrollbar;
+use uikit::tokens::type_scale;
+use uikit::widgets::{Badge, Button, Draggable, Modal, Selectable, TextInput, modal};
+use uikit::window::{Frame, frame, header, theme_switch};
 
-pub(super) fn theme(app: &App, _: window::Id) -> Theme {
-    static DARK: LazyLock<Theme> = LazyLock::new(|| {
-        Theme::custom(
-            "Ink",
-            Palette {
-                background: color!(0x181B22),
-                text: color!(0xEFF2FA),
-                primary: color!(0x739EFF),
-                ..Palette::DARK
-            },
-        )
-    });
-    static LIGHT: LazyLock<Theme> = LazyLock::new(|| {
-        Theme::custom(
-            "Paper",
-            Palette {
-                background: color!(0xFCFCFE),
-                text: color!(0x1C2436),
-                primary: color!(0x315EDD),
-                ..Palette::LIGHT
-            },
-        )
-    });
-    if app.config.dark {
-        DARK.clone()
-    } else {
-        LIGHT.clone()
-    }
-}
+mod footer;
 
-pub(super) fn selected(theme: &Theme, _: button::Status) -> button::Style {
-    let accent = theme.palette().primary;
-    button::Style {
-        background: Some(accent.scale_alpha(0.16).into()),
-        text_color: theme.palette().text,
-        border: border::rounded(8),
-        ..Default::default()
-    }
-}
+pub(super) const ROW_HEIGHT: f32 = 54.0;
 
-fn glyph(icon: Icon) -> &'static str {
+fn glyph(icon: Icon) -> char {
     match icon {
-        Icon::Command => "›_",
-        Icon::Document | Icon::File => "▤",
-        Icon::Folder => "▰",
-        Icon::Person => "◎",
-        Icon::Table => "▦",
-        Icon::Plugin => "◇",
-        Icon::Search => "⌕",
+        Icon::Command => glyph::TERMINAL,
+        Icon::Document => glyph::FILE_TEXT,
+        Icon::File => glyph::FILE,
+        Icon::Folder => glyph::FOLDER,
+        Icon::Person => glyph::USER,
+        Icon::Table => glyph::TABLE,
+        Icon::Plugin => glyph::PUZZLE_PIECE,
+        Icon::Search => glyph::SEARCH,
     }
 }
 
@@ -64,138 +33,137 @@ pub(super) fn item<'a>(
     active: bool,
     source: &'a str,
 ) -> Element<'a> {
-    let icon = container(text(glyph(item.icon)).size(18))
-        .center(32)
-        .style(|theme: &Theme| {
-            container::Style::default()
-                .background(theme.palette().primary.scale_alpha(0.12))
-                .color(theme.palette().primary)
-                .border(border::rounded(8))
-        });
     let line = |s: &'a str| text(s).wrapping(text::Wrapping::None);
     let label = column![
-        line(&item.title).size(16),
-        line(&item.subtitle).size(13).style(text::secondary),
+        line(&item.title).size(type_scale::TITLE),
+        line(&item.subtitle)
+            .size(type_scale::LEAD)
+            .style(text::secondary),
     ]
-    .spacing(3);
+    .spacing(gap::XS);
+    let symbol = icon(glyph(item.icon)).size(18).style(text::primary);
     let content = row![
-        icon,
+        container(symbol)
+            .center(32)
+            .style(uikit::container::pill_badge),
         container(label).width(Fill).clip(true),
-        line(source).size(12).style(text::secondary),
+        container(line(source).size(type_scale::BODY).style(text::secondary))
+            .max_width(150)
+            .clip(true),
     ]
-    .spacing(12)
+    .spacing(gap::MD)
     .align_y(Center);
-    button(content)
+    Selectable::new(content)
+        .selected(active)
         .on_press(Message::Pick(i))
-        .padding([7, 12])
-        .height(54)
-        .width(Fill)
-        .clip(true)
-        .style(if active { selected } else { button::text })
+        .h(ROW_HEIGHT)
         .into()
 }
 
 impl App {
-    pub(super) fn view(&self, _: window::Id) -> Element<'_> {
-        let body = if let Some((prompt, _, _)) = &self.confirmation {
-            container(
-                column![
-                    text("Confirm action").size(21),
-                    text(prompt),
-                    row![
-                        button("Cancel")
-                            .on_press(Message::Back)
-                            .style(button::secondary),
-                        button("Confirm").on_press(Message::Confirm),
-                    ]
-                    .spacing(8)
-                ]
-                .spacing(18),
-            )
-            .center(Fill)
-            .into()
-        } else if let Some(menu) = self.menu {
-            let mut list = column![text("Actions").size(14).style(text::secondary)].spacing(4);
+    pub(super) fn view(&self, id: window::Id) -> Element<'_> {
+        let title = header(id, "Ruri")
+            .on_close(Message::Control(Control::Hide))
+            .on_minimize(Message::Minimize)
+            .without_maximize()
+            .extra(theme_switch(Message::SwitchTheme))
+            .rounded(frame::RADIUS);
+        let title = Draggable::new(title).on_pick(Message::Drag);
+        let body: Element<'_> = if let Some((prompt, _, _)) = &self.confirmation {
+            Modal::new(modal::line(prompt).wrapping(text::Wrapping::WordOrGlyph))
+                .title("Confirm action")
+                .tone(modal::Tone::Caution)
+                .action("Confirm", Message::Confirm)
+                .action("Cancel", Message::Back)
+                .into()
+        } else {
+            column![self.toolbar(), self.content()].into()
+        };
+        Frame::new(column![
+            title,
+            container(body).height(Fill).width(Fill),
+            self.footer()
+        ])
+        .into()
+    }
+
+    fn content(&self) -> Element<'_> {
+        if let Some(selected) = self.menu {
+            let mut list = column![].width(Fill);
             for (i, action) in self.actions().iter().enumerate() {
+                let label = text(&action.title)
+                    .size(type_scale::TITLE)
+                    .wrapping(text::Wrapping::None);
                 list = list.push(
-                    button(text(&action.title))
-                        .width(Fill)
-                        .padding(10)
-                        .style(if i == menu { selected } else { button::text })
+                    Selectable::new(label)
+                        .selected(i == selected)
                         .on_press(Message::Execute(i)),
                 );
             }
-            scrollable(list.padding(14)).height(Fill).into()
-        } else if let Some(draft) = &self.preferences {
+            return scrollable(list.padding(scrollbar::safe(gap::SM)))
+                .direction(scrollbar::vertical())
+                .style(scrollbar::style())
+                .id("actions")
+                .height(Fill)
+                .into();
+        }
+        if let Some(draft) = &self.preferences {
             draft.view()
         } else if let Some(page) = self.session.pages.last() {
             self.page_view(page)
         } else {
             self.results()
-        };
-        column![
-            self.header(),
-            rule::horizontal(1).style(rule::weak),
-            container(body).height(Fill).width(Fill),
-            rule::horizontal(1).style(rule::weak),
-            self.footer(),
-        ]
-        .into()
+        }
     }
 
-    fn header(&self) -> Element<'_> {
-        let search = &self.session.search;
+    fn toolbar(&self) -> Element<'_> {
         static LOGO: LazyLock<image::Handle> =
             LazyLock::new(|| image::Handle::from_rgba(64, 64, ruri_platform::APP_ICON.as_slice()));
-        let badge = image(LOGO.clone()).width(32).height(32);
-        let mut bar = row![mouse_area(badge).on_press(Message::Drag)]
-            .spacing(12)
+        let logo = image(LOGO.clone()).width(32).height(32);
+        let mut bar = row![Draggable::new(logo).on_pick(Message::Drag)]
+            .spacing(gap::MD)
             .align_y(Center);
-        let title = if self.preferences.is_some() {
+        let search = &self.session.search;
+        let title = if self.menu.is_some() {
+            Some("Actions")
+        } else if self.preferences.is_some() {
             Some("Settings")
         } else {
             self.session.pages.last().map(|p| pages::title(&p.view))
         };
-        if title.is_some()
-            || search.scope.is_some()
-            || self.menu.is_some()
-            || self.confirmation.is_some()
-        {
-            bar = bar.push(
-                button("‹  Back")
-                    .style(button::text)
-                    .on_press(Message::Back),
-            );
+        if title.is_some() || search.scope.is_some() {
+            bar = bar.push(Button::neutral("‹  Back").hug().on_press(Message::Back));
         }
         if let Some(title) = title {
-            bar = bar.push(text(title).size(19).width(Fill));
-        } else if self.menu.is_none() && self.confirmation.is_none() {
-            if let Some(scope) = &search.scope {
-                bar = bar.push(text(&scope.title).size(14).style(text::primary));
-            }
             bar = bar.push(
-                text_input("Search files, plugins and commands…", &search.query)
-                    .id("query")
-                    .size(20)
-                    .padding([8, 2])
-                    .on_input(Message::Query)
-                    .style(|theme: &Theme, status| text_input::Style {
-                        border: Default::default(),
-                        background: theme.palette().background.into(),
-                        ..text_input::default(theme, status)
-                    }),
+                container(text(title).wrapping(text::Wrapping::None))
+                    .width(Fill)
+                    .clip(true),
             );
         } else {
-            bar = bar.push(space().width(Fill));
-        }
-        if self.preferences.is_none() && self.confirmation.is_none() {
+            if let Some(scope) = &search.scope {
+                bar = bar.push(
+                    container(Badge::accent(&scope.title))
+                        .max_width(130)
+                        .max_height(32)
+                        .clip(true),
+                );
+            }
             bar = bar.push(
-                button(text("Settings").size(13))
-                    .style(button::text)
+                TextInput::new("Search files, plugins and commands…", &search.query)
+                    .id("query")
+                    .size(16)
+                    .on_input(Message::Query),
+            );
+        }
+        if self.preferences.is_none() {
+            bar = bar.push(
+                Button::secondary("Settings")
+                    .hug()
                     .on_press(Message::Control(Control::Settings)),
             );
         }
-        container(bar).padding([10, 16]).into()
+        container(bar).padding([gap::SM, gap::MD]).into()
     }
 
     fn results(&self) -> Element<'_> {
@@ -215,8 +183,7 @@ impl App {
         } else {
             "Results"
         };
-        let mut list =
-            column![container(text(label).size(12).style(text::secondary)).padding([5, 12])];
+        let mut list = column![container(Badge::new(label)).padding([gap::XS, gap::MD])];
         for (i, hit) in search.results.iter().enumerate() {
             let source = self
                 .plugins
@@ -225,86 +192,11 @@ impl App {
                 .map_or(hit.plugin.as_str(), |p| &p.manifest.name);
             list = list.push(item(&hit.item, i, i == search.selected, source));
         }
-        scrollable(list.padding(8))
+        scrollable(list.padding(scrollbar::safe(gap::SM)))
             .id("results")
+            .direction(scrollbar::vertical())
+            .style(scrollbar::style())
             .height(Fill)
             .into()
-    }
-
-    fn footer(&self) -> Element<'_> {
-        let status = if self.pending.is_some() || !self.searching.is_empty() {
-            text("Working…")
-        } else if !self.notice.is_empty() {
-            text(&self.notice)
-        } else if let Some(draft) = &self.preferences {
-            text(draft.hint())
-        } else {
-            text("Ruri")
-        };
-        let mut bar = row![
-            container(status.size(13).style(text::secondary))
-                .height(32)
-                .center_y(32)
-                .width(Fill)
-                .clip(true)
-        ]
-        .spacing(8)
-        .align_y(Center);
-        if self.confirmation.is_some() {
-            bar = bar.push(text("Esc  Cancel").size(13));
-        } else if self.preferences.is_some() {
-            bar = bar.push(button("Save settings").on_press_maybe(
-                (!self.saving()).then_some(Message::Preferences(preferences::Change::Save)),
-            ));
-        } else {
-            let view = self.session.pages.last().map(|p| &p.view);
-            if matches!(
-                view,
-                Some(
-                    View::List {
-                        cursor: Some(_),
-                        ..
-                    } | View::Table {
-                        cursor: Some(_),
-                        ..
-                    }
-                )
-            ) {
-                bar = bar.push(
-                    button("Next page")
-                        .style(button::text)
-                        .on_press(Message::Page),
-                );
-            }
-            if let Some(action) = self.actions().first() {
-                let shortcut = if self.menu.is_none() && matches!(view, Some(View::Form { .. })) {
-                    if cfg!(target_os = "macos") {
-                        "Cmd+Enter"
-                    } else {
-                        "Ctrl+Enter"
-                    }
-                } else {
-                    "↵"
-                };
-                bar = bar.push(
-                    button(text(format!("{}   {shortcut}", action.title)).size(14))
-                        .style(button::text)
-                        .on_press(Message::Execute(0)),
-                );
-                bar = bar.push(
-                    button(
-                        text(if cfg!(target_os = "macos") {
-                            "Actions   ⌘ K"
-                        } else {
-                            "Actions   Ctrl K"
-                        })
-                        .size(13),
-                    )
-                    .style(button::secondary)
-                    .on_press(Message::Menu),
-                );
-            }
-        }
-        container(bar).padding([6, 14]).into()
     }
 }

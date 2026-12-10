@@ -1,9 +1,23 @@
 use super::*;
 use iced::Fill;
 use iced::keyboard::{Key, key::Named};
-use iced::widget::{checkbox, column, pick_list, text, text_input, toggler};
+use iced::widget::{column, container, text};
 use ruri_core::session::Page;
 use ruri_protocol::{Field, Kind, Settings, View};
+use uikit::control::{self, CONTROL_HEIGHT};
+use uikit::layout::{Sizable, gap};
+use uikit::tokens::type_scale;
+use uikit::widgets::{Checkbox, Select, TextEditor, TextInput, Toggle};
+
+const EDITOR_HEIGHT: f32 = 122.0;
+
+pub(super) fn height(kind: &Kind) -> f32 {
+    let input = match kind {
+        Kind::Multiline => EDITOR_HEIGHT,
+        _ => CONTROL_HEIGHT,
+    };
+    control::LINE_HEIGHT + gap::XS + input
+}
 
 pub(super) fn editors(page: &Page) -> Editors {
     let View::Form { fields, .. } = &page.view else {
@@ -45,38 +59,39 @@ pub(super) fn field<'a>(
         move |value| Message::Field(key.clone(), value)
     };
     let control: Element<'a> = match &descriptor.kind {
-        Kind::Checkbox => checkbox(value == "true")
-            .on_toggle(move |on| change(on.to_string()))
-            .into(),
-        Kind::Toggle => toggler(value == "true")
-            .on_toggle(move |on| change(on.to_string()))
-            .into(),
-        Kind::Select(options) => pick_list(
-            options.as_slice(),
+        Kind::Checkbox => container(
+            Checkbox::new("", value == "true").on_toggle(move |on| change(on.to_string())),
+        )
+        .center_y(CONTROL_HEIGHT)
+        .into(),
+        Kind::Toggle => {
+            container(Toggle::new(value == "true").on_toggle(move |on| change(on.to_string())))
+                .center_y(CONTROL_HEIGHT)
+                .into()
+        }
+        Kind::Select(options) => Select::new(
+            options.iter(),
             options.iter().find(|o| *o == value),
-            change,
+            move |selected| change(selected.clone()),
         )
         .into(),
-        Kind::Multiline if editors.contains_key(&key) => text_editor(&editors[&key])
+        Kind::Multiline if editors.contains_key(&key) => TextEditor::new(&editors[&key])
             .id(key.clone())
             .key_binding(editor_binding)
-            .padding(10)
-            .height(122)
-            .size(15)
+            .h(EDITOR_HEIGHT)
             .on_action(move |a| Message::Edit(key.clone(), a))
             .into(),
-        _ => text_input("", value)
+        _ => TextInput::new("", value)
             .id(key)
             .secure(descriptor.kind == Kind::Password)
-            .padding(9)
-            .size(15)
             .on_input(change)
             .into(),
     };
-    column![text(&descriptor.title).size(14), control]
-        .width(Fill)
-        .spacing(6)
-        .into()
+    let label = text(&descriptor.title)
+        .size(type_scale::LEAD)
+        .line_height(control::line_height())
+        .wrapping(text::Wrapping::WordOrGlyph);
+    column![label, control].width(Fill).spacing(gap::XS).into()
 }
 
 fn editor_binding(press: text_editor::KeyPress) -> Option<text_editor::Binding<Message>> {

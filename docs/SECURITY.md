@@ -50,10 +50,15 @@ Files хранит имена, пути и метаданные в SQLite под
 
 ## Аудит зависимостей
 
-10 декабря 2026 года `cargo audit` 0.23.0 проверил Cargo.lock по 1 631 записи RustSec. Совпадений с известными уязвимостями нет. Четыре транзитивных пакета помечены как неподдерживаемые. RustSec не указал исправленных версий.
+10 декабря 2026 года `cargo audit --no-fetch --no-yanked` проверил обновлённый Cargo.lock по 1 631 записи локальной базы RustSec. Аудит вернул шесть предупреждений. Проверка отозванных версий не выполнялась.
+
+Предупреждение [RUSTSEC-2026-0253](https://rustsec.org/advisories/RUSTSEC-2026-0253) относится к `lru 0.16.4` в цепочке `iced_wgpu → cryoglyph`. Ошибка возникает в `LruCache::pop()` при панике деструктора ключа. В проверенной версии `cryoglyph 0.1.0` удаление идёт через `pop_lru()`, а ключ `cosmic_text::CacheKey` реализует `Copy`. Условий для этой ошибки в данном пути нет. Для перехода на исправленную версию `lru >= 0.18.2` требуется обновление зависимости в `cryoglyph`, который запрашивает ветку 0.16.
+
+Ещё пять транзитивных пакетов помечены как неподдерживаемые.
 
 | Пакет | Источник зависимости | Уведомление |
 | --- | --- | --- |
+| paste 1.0.15 | WGPU → wgpu-hal → metal | [RUSTSEC-2024-0436](https://rustsec.org/advisories/RUSTSEC-2024-0436) |
 | ttf-parser 0.25.1 | Iced → cosmic-text → fontdb | [RUSTSEC-2026-0192](https://rustsec.org/advisories/RUSTSEC-2026-0192) |
 | zbus_names 4.3.5 | Linux KSNI → zbus | [RUSTSEC-2026-0371](https://rustsec.org/advisories/RUSTSEC-2026-0371) |
 | zvariant 5.15.1 | Linux KSNI → zbus | [RUSTSEC-2026-0370](https://rustsec.org/advisories/RUSTSEC-2026-0370) |

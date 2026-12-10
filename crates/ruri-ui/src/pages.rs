@@ -1,8 +1,20 @@
 use super::*;
 use iced::Fill;
-use iced::widget::{button, column, container, row, scrollable, text};
+use iced::widget::{column, container, row, scrollable, text};
 use ruri_core::session::Page;
-use ruri_protocol::{Value, View};
+use ruri_protocol::{ColumnType, TableRow, Value, View};
+use std::borrow::Cow;
+use uikit::control::CONTROL_HEIGHT;
+use uikit::layout::{Sizable, gap};
+use uikit::scrollbar;
+use uikit::tokens::type_scale;
+use uikit::widgets::{Button, Card, Selectable};
+
+#[cfg(test)]
+#[path = "../tests/pages/mod.rs"]
+mod tests;
+
+pub(super) const CELL_WIDTH: f32 = 180.0;
 
 pub(super) fn title(view: &View) -> &str {
     match view {
@@ -13,15 +25,15 @@ pub(super) fn title(view: &View) -> &str {
     }
 }
 
-pub(super) fn value(v: &Value) -> String {
+pub(super) fn value(v: &Value) -> Cow<'_, str> {
     match v {
         Value::Text(s)
         | Value::Integer(s)
         | Value::Decimal(s)
         | Value::Date(s)
-        | Value::Link(s) => s.clone(),
+        | Value::Link(s) => Cow::Borrowed(s),
         Value::Null => "NULL".into(),
-        Value::List(items) => items.join(", "),
+        Value::List(items) => Cow::Owned(items.join(", ")),
         Value::Binary(data) => {
             const HEX: &[u8; 16] = b"0123456789abcdef";
             let mut hex = String::with_capacity(data.len() * 2);
@@ -29,7 +41,7 @@ pub(super) fn value(v: &Value) -> String {
                 hex.push(HEX[usize::from(byte >> 4)] as char);
                 hex.push(HEX[usize::from(byte & 15)] as char);
             }
-            hex
+            Cow::Owned(hex)
         }
     }
 }
@@ -56,10 +68,7 @@ impl App {
             let id = fields[p.selected].id.clone();
             let offset = fields[..p.selected]
                 .iter()
-                .map(|f| match f.kind {
-                    ruri_protocol::Kind::Multiline => 162.,
-                    _ => 80.,
-                })
+                .map(|f| fields::height(&f.kind) + gap::LG)
                 .sum::<f32>();
             return operation::scroll_to(
                 "results",
@@ -85,7 +94,7 @@ impl App {
     }
 
     pub(super) fn page_view<'a>(&'a self, page: &'a Page) -> Element<'a> {
-        let mut content = column![].padding(12);
+        let mut content = column![].padding(scrollbar::safe(gap::MD));
         match &page.view {
             View::List { items, .. } => {
                 let mut previous = None;
@@ -93,33 +102,25 @@ impl App {
                     if previous != item.group.as_ref()
                         && let Some(group) = &item.group
                     {
-                        content = content.push(text(group).size(13).style(text::secondary));
+                        content = content.push(
+                            text(group)
+                                .size(type_scale::LEAD)
+                                .wrapping(text::Wrapping::WordOrGlyph)
+                                .style(text::secondary),
+                        );
                     }
                     previous = item.group.as_ref();
                     content = content.push(display::item(item, i, page.selected == i, ""));
                 }
             }
             View::Detail { fields, .. } => {
-                content = content.spacing(14);
+                content = content.spacing(gap::SM);
                 for (key, v) in fields {
-                    let value = value(v);
-                    content = content.push(
-                        column![
-                            text(key).size(13).style(text::secondary),
-                            row![
-                                text(value.clone()).width(Fill).size(16),
-                                button("Copy")
-                                    .style(button::text)
-                                    .on_press(Message::Copy(value)),
-                            ]
-                            .spacing(10)
-                        ]
-                        .spacing(5),
-                    );
+                    content = content.push(detail(key, v));
                 }
             }
             View::Form { fields, .. } => {
-                content = content.spacing(16);
+                content = content.spacing(gap::LG);
                 if let Some(editors) = self.editors.last() {
                     for (i, f) in fields.iter().enumerate() {
                         let input = fields::field(f, f.id.clone(), &page.values, editors);
@@ -129,51 +130,77 @@ impl App {
                     }
                 }
             }
-            View::Table { rows, columns, .. } => {
-                let mut headings = row![];
-                for (name, _) in columns {
-                    headings = headings.push(
-                        container(text(name).size(14).style(text::secondary))
-                            .width(180)
-                            .padding(8),
-                    );
-                }
-                content = content.push(headings);
-                for (i, record) in rows.iter().enumerate() {
-                    let mut line = row![];
-                    for (j, v) in record.cells.iter().enumerate() {
-                        let active = i == page.selected && j == page.column;
-                        let cell = text(value(v)).size(14).wrapping(text::Wrapping::None);
-                        line = line.push(
-                            button(cell)
-                                .height(36)
-                                .width(180)
-                                .padding(8)
-                                .clip(true)
-                                .style(if active {
-                                    display::selected
-                                } else {
-                                    button::text
-                                })
-                                .on_press(Message::Cell(i, j)),
-                        );
-                    }
-                    content = content.push(line);
-                }
-                return scrollable(content)
-                    .direction(scrollable::Direction::Both {
-                        horizontal: Default::default(),
-                        vertical: Default::default(),
-                    })
-                    .width(Fill)
-                    .height(Fill)
-                    .id("results")
-                    .into();
-            }
+            View::Table { rows, columns, .. } => return table(page, columns, rows),
         }
         scrollable(content.width(Fill))
+            .direction(scrollbar::vertical())
+            .style(scrollbar::style())
             .height(Fill)
             .id("results")
             .into()
     }
+}
+
+fn detail<'a>(key: &'a str, v: &'a Value) -> Element<'a> {
+    let label = text(key)
+        .size(type_scale::LEAD)
+        .wrapping(text::Wrapping::WordOrGlyph)
+        .style(text::secondary);
+    let body = text(value(v))
+        .size(type_scale::TITLE)
+        .wrapping(text::Wrapping::WordOrGlyph);
+    let copy = Button::neutral("Copy")
+        .hug()
+        .build()
+        .on_press_with(move || Message::Copy(value(v).into_owned()));
+    let data = column![label, body].width(Fill).spacing(gap::XS);
+    Card::new(row![data, copy].spacing(gap::MD))
+        .padding(gap::MD)
+        .into()
+}
+
+fn table<'a>(
+    page: &Page,
+    columns: &'a [(String, ColumnType)],
+    rows: &'a [TableRow],
+) -> Element<'a> {
+    let mut headings = row![];
+    for (name, _) in columns {
+        let label = text(name)
+            .size(type_scale::LEAD)
+            .wrapping(text::Wrapping::WordOrGlyph)
+            .style(text::secondary);
+        headings = headings.push(container(label).width(CELL_WIDTH).padding(gap::SM));
+    }
+    let mut padding = scrollbar::safe(gap::MD);
+    padding.bottom += scrollbar::WIDTH;
+    let mut content =
+        column![container(headings).style(uikit::container::list_row)].padding(padding);
+    for (i, record) in rows.iter().enumerate() {
+        let mut line = row![];
+        for (j, v) in record.cells.iter().enumerate() {
+            let cell = text(value(v))
+                .size(type_scale::TITLE)
+                .wrapping(text::Wrapping::None);
+            line = line.push(
+                Selectable::new(cell)
+                    .selected(i == page.selected && j == page.column)
+                    .on_press(Message::Cell(i, j))
+                    .w(CELL_WIDTH)
+                    .h(CONTROL_HEIGHT)
+                    .padding(gap::SM),
+            );
+        }
+        content = content.push(line);
+    }
+    scrollable(content)
+        .direction(scrollable::Direction::Both {
+            horizontal: scrollbar::properties(),
+            vertical: scrollbar::properties(),
+        })
+        .style(scrollbar::style())
+        .width(Fill)
+        .height(Fill)
+        .id("results")
+        .into()
 }
