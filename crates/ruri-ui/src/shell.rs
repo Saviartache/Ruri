@@ -139,6 +139,16 @@ impl App {
     fn create_window(&mut self, visible: bool) -> Task<Message> {
         let (id, task) = window::open(window::Settings {
             size: self.size(),
+            #[cfg(not(target_os = "macos"))]
+            icon: Some(
+                window::icon::from_rgba(ruri_platform::APP_ICON.to_vec(), 64, 64)
+                    .expect("64 × 64 RGBA icon"),
+            ),
+            #[cfg(target_os = "linux")]
+            platform_specific: window::settings::PlatformSpecific {
+                application_id: "ruri".into(),
+                ..Default::default()
+            },
             visible,
             min_size: Some(Size::new(520., 320.)),
             position: window::Position::Centered,

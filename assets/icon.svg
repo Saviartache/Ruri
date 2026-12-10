@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 256 256">
+  <title>Ōruri</title>
+  <defs>
+    <linearGradient id="tail" gradientUnits="userSpaceOnUse" x1="144" y1="134" x2="43" y2="251">
+      <stop stop-color="#0922bd"/>
+      <stop offset=".46" stop-color="#004dff"/>
+      <stop offset="1" stop-color="#6300e8"/>
+    </linearGradient>
+    <linearGradient id="bib" gradientUnits="userSpaceOnUse" x1="190" y1="61" x2="127" y2="174">
+      <stop stop-color="#06145e"/>
+      <stop offset=".48" stop-color="#0124bd"/>
+      <stop offset="1" stop-color="#008bff"/>
+    </linearGradient>
+    <linearGradient id="crown" gradientUnits="userSpaceOnUse" x1="163" y1="53" x2="186" y2="94">
+      <stop stop-color="#2ff5ff"/>
+      <stop offset=".48" stop-color="#00aeff"/>
+      <stop offset="1" stop-color="#1141ff"/>
+    </linearGradient>
+    <linearGradient id="breast" gradientUnits="userSpaceOnUse" x1="186" y1="135" x2="107" y2="176">
+      <stop stop-color="#ecfcff"/>
+      <stop offset=".57" stop-color="#a1eeff"/>
+      <stop offset="1" stop-color="#2cbbff"/>
+    </linearGradient>
+    <linearGradient id="wing" gradientUnits="userSpaceOnUse" x1="36" y1="105" x2="179" y2="84">
+      <stop stop-color="#00d9ff"/>
+      <stop offset=".56" stop-color="#0064ff"/>
+      <stop offset="1" stop-color="#0036de"/>
+    </linearGradient>
+    <linearGradient id="flight" gradientUnits="userSpaceOnUse" x1="86" y1="33" x2="66" y2="114">
+      <stop stop-color="#3fffc5"/>
+      <stop offset=".38" stop-color="#14ecf5"/>
+      <stop offset=".76" stop-color="#00baff"/>
+      <stop offset="1" stop-color="#008aff"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#tail)" d="M9 246C41 194 83 189 106 144L176 115C160 143 149 162 122 174C83 191 50 224 9 246Z"/>
+  <path fill="url(#bib)" d="M51 201C81 180 104 154 112 112C136 83 163 56 194 56C211 56 223 65 230 76L250 77Q234 83 225 91C190 124 185 150 122 170C95 179 73 183 51 201Z"/>
+  <path fill="url(#crown)" d="M126 96C146 75 168 56 194 56C211 56 223 65 230 76C213 57 181 65 166 93Z"/>
+  <path fill="#124bce" d="M230 76L250 77L224 83Z"/>
+  <path fill="url(#breast)" d="M94 179C144 163 158 130 187 105Q201 93 225 91C210 112 212 138 161 162C137 173 116 175 94 179Z"/>
+  <path fill="url(#wing)" d="M31 9C60 46 106 64 148 75C180 84 193 96 190 102.5C178 111 173 126 155 136C106 162 54 138 39 96Q57 107 84 111C39 88 26 54 31 9Z"/>
+  <path fill="url(#flight)" d="M31 9C60 46 106 64 148 75C166 80 181 87 188 96C157 81 126 118 84 111C39 88 26 54 31 9Z"/>
+  <circle cx="214" cy="75" r="4.8" fill="#fff"/>
+</svg>

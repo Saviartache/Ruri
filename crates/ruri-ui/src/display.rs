@@ -1,8 +1,8 @@
 use super::*;
 use iced::widget::{
-    button, column, container, mouse_area, row, rule, scrollable, space, text, text_input,
+    button, column, container, image, mouse_area, row, rule, scrollable, space, text, text_input,
 };
-use iced::{Center, Fill, Font, border, color, theme::Palette};
+use iced::{Center, Fill, border, color, theme::Palette};
 use ruri_protocol::{Icon, SearchResult, View};
 use std::sync::LazyLock;
 
@@ -145,21 +145,9 @@ impl App {
 
     fn header(&self) -> Element<'_> {
         let search = &self.session.search;
-        let badge = container(
-            text("R")
-                .font(Font {
-                    weight: iced::font::Weight::Bold,
-                    ..Font::DEFAULT
-                })
-                .size(19),
-        )
-        .center(32)
-        .style(|_: &Theme| {
-            container::Style::default()
-                .background(color!(0x3769E8))
-                .color(iced::Color::WHITE)
-                .border(border::rounded(9))
-        });
+        static LOGO: LazyLock<image::Handle> =
+            LazyLock::new(|| image::Handle::from_rgba(64, 64, ruri_platform::APP_ICON.as_slice()));
+        let badge = image(LOGO.clone()).width(32).height(32);
         let mut bar = row![mouse_area(badge).on_press(Message::Drag)]
             .spacing(12)
             .align_y(Center);

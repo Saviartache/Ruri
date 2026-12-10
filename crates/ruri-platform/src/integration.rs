@@ -140,34 +140,19 @@ fn tray() -> Result<TrayIcon, Box<dyn std::error::Error>> {
         &MenuItem::with_id("settings", "Settings…", true, None),
         &MenuItem::with_id("quit", "Quit Ruri", true, None),
     ])?;
-    Ok(TrayIconBuilder::new()
+    let pixels = include_bytes!(concat!(env!("OUT_DIR"), "/tray.rgba"));
+    // macOS draws the template at 18 points. Other platforms choose their own size.
+    let icon = Icon::from_rgba_with_scale(pixels.to_vec(), 64, 64, 64. / 18.)?;
+    let builder = TrayIconBuilder::new();
+    #[cfg(target_os = "macos")]
+    let builder = builder.with_icon_templated(icon);
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.with_icon(icon);
+    Ok(builder
         .with_tooltip("Ruri")
-        .with_icon(Icon::from_rgba(icon(), 32, 32)?)
         .with_menu_on_left_click(false)
         .with_menu(Box::new(menu))
         .build()?)
-}
-
-fn icon() -> Vec<u8> {
-    let mut pixels = Vec::with_capacity(32 * 32 * 4);
-    for y in 0i32..32 {
-        for x in 0i32..32 {
-            let corner = (x - x.clamp(7, 24)).pow(2) + (y - y.clamp(7, 24)).pow(2);
-            let lens = (x - 14).pow(2) + (y - 13).pow(2);
-            let color = if corner > 49 {
-                [0; 4]
-            } else if (25..=64).contains(&lens)
-                || ((18..=25).contains(&y) && (x - y - 1).abs() <= 2)
-                || ((6..=9).contains(&x) && (13..=25).contains(&y))
-            {
-                [255; 4]
-            } else {
-                [45, 99, 222, 255]
-            };
-            pixels.extend_from_slice(&color);
-        }
-    }
-    pixels
 }
 
 #[cfg(test)]

@@ -31,7 +31,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev libx11-dev
+          sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev libx11-dev desktop-file-utils
       - name: Check pinned toolchain
         run: rustup show active-toolchain
       - run: cargo fmt --all -- --check
@@ -47,13 +47,14 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
       - run: cargo build --workspace --release --locked
+        if: runner.os == 'Windows'
       - name: Package native Unix executables
         if: runner.os != 'Windows'
         run: |
-          target/release/ruri --version
-          tar -czf "$RUNNER_TEMP/${{ matrix.package }}" README.md docs \
-            -C "$GITHUB_WORKSPACE/plugins/files" manifest.json \
-            -C "$GITHUB_WORKSPACE/target/release" ruri ruri-files
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            desktop-file-validate assets/linux/ruri.desktop
+          fi
+          bash scripts/package-unix.sh "$RUNNER_TEMP/${{ matrix.package }}"
       - name: Package Windows DLL and verify the worker protocol
         if: runner.os == 'Windows'
         shell: pwsh

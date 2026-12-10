@@ -3,6 +3,13 @@ name = "ruri-platform"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+links = "ruri_icons"
+
+[build-dependencies]
+resvg = { version = "0.49.0", default-features = false }
+
+[dev-dependencies]
+tiny-skia = "0.12.0"
 
 [dependencies]
 global-hotkey.workspace = true

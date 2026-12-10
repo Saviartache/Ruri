@@ -13,3 +13,6 @@ pub use integration::{Integration, wayland};
 pub use path::open_path;
 #[cfg(windows)]
 pub use plugin_host::run_plugin_host;
+
+/// Straight-alpha sRGB pixels shared by the window and the search bar.
+pub const APP_ICON: &[u8; 64 * 64 * 4] = include_bytes!(concat!(env!("OUT_DIR"), "/icon.rgba"));

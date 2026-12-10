@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Ruri
+Comment=Search files and run commands
+Comment[ru]=Поиск файлов и запуск команд
+Exec=ruri
+Icon=ruri
+Terminal=false
+Categories=Utility;
+StartupWMClass=ruri
