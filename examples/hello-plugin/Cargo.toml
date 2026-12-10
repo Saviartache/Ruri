@@ -1,0 +1,18 @@
+[package]
+name = "hello-plugin"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "hello-plugin"
+path = "main.rs"
+
+[dependencies]
+ruri-plugin-sdk.workspace = true
+tokio = { workspace = true, features = ["time"] }
+
+[dev-dependencies]
+ruri-core.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["rt", "macros", "process", "io-util"] }

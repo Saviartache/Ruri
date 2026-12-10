@@ -1,0 +1,22 @@
+{
+  "id": "example.hello",
+  "name": "Hello",
+  "description": "Compose greetings and browse the Ruri SDK gallery",
+  "version": "0.1.0",
+  "protocol_version": 1,
+  "entrypoint": {
+    "windows": "hello-plugin.exe",
+    "macos": "hello-plugin",
+    "linux": "hello-plugin"
+  },
+  "lifecycle": "idle_timeout",
+  "global_search": true,
+  "aliases": ["hello"],
+  "commands": [
+    { "id": "greet", "title": "Greet someone", "mode": "search" },
+    { "id": "gallery", "title": "Hello gallery", "mode": "action" }
+  ],
+  "settings": [
+    { "id": "greeting", "title": "Greeting", "kind": "text", "default": "Hello", "required": true }
+  ]
+}

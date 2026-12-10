@@ -1,0 +1,31 @@
+[package]
+name = "ruri-platform"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+global-hotkey.workspace = true
+interprocess = { workspace = true, features = ["tokio"] }
+open = { workspace = true, features = ["shellexecute-on-windows"] }
+tokio = { workspace = true, features = ["io-util", "macros", "rt", "sync", "time"] }
+
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+tray-icon = { workspace = true, features = ["ksni"] }
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+tray-icon.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+dirs.workspace = true
+widestring.workspace = true
+windows-sys = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_System_Console",
+    "Win32_System_Threading",
+] }

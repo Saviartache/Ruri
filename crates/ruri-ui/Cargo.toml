@@ -1,0 +1,12 @@
+[package]
+name = "ruri-ui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+iced.workspace = true
+ruri-core.workspace = true
+ruri-platform.workspace = true
+ruri-protocol.workspace = true
+tokio = { workspace = true, features = ["rt", "sync", "time", "macros"] }

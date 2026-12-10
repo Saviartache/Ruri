@@ -1,0 +1,35 @@
+[workspace]
+members = ["crates/*", "plugins/files", "examples/hello-plugin"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+
+[workspace.dependencies]
+ruri-protocol = { path = "crates/ruri-protocol" }
+ruri-plugin-sdk = { path = "crates/ruri-plugin-sdk" }
+ruri-core = { path = "crates/ruri-core" }
+ruri-platform = { path = "crates/ruri-platform" }
+ruri-ui = { path = "crates/ruri-ui" }
+iced = { version = "0.14.0", default-features = false, features = ["tiny-skia", "tokio", "x11", "wayland"] }
+tokio = { version = "1.54.1", default-features = false }
+interprocess = "2.4.11"
+global-hotkey = "0.11.0"
+tray-icon = { version = "0.28.0", default-features = false }
+open = "5.4.5"
+rustix = { version = "1.1.6", default-features = false, features = ["process", "std"] }
+widestring = "1.2.1"
+windows-sys = "0.61.2"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+dirs = "7.0.0"
+rusqlite = { version = "0.43.0", default-features = false, features = ["bundled", "cache"] }
+walkdir = "3.1.0"
+notify = "9.0.0"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = "symbols"

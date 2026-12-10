@@ -1,0 +1,10 @@
+[package]
+name = "ruri-plugin-sdk"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+ruri-protocol = { workspace = true, features = ["io"] }
+serde_json.workspace = true
+tokio = { workspace = true, features = ["rt", "io-std", "io-util", "sync", "macros", "time"] }

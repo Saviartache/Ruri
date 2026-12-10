@@ -1,0 +1,67 @@
+name: Ruri
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            package: ruri-linux.tar.gz
+          - os: macos-latest
+            package: ruri-macos.tar.gz
+          - os: windows-latest
+            package: ruri-windows.zip
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Linux window system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev libx11-dev
+      - name: Check pinned toolchain
+        run: rustup show active-toolchain
+      - run: cargo fmt --all -- --check
+      - name: Check native dependencies
+        shell: bash
+        run: |
+          graph="$(cargo tree --workspace --locked --prefix none)"
+          if grep -E '^(iced_wgpu|wgpu|wgpu-core|wgpu-hal|gtk|gtk4|gtk-sys|gtk4-sys|libappindicator) v' <<< "$graph"; then
+            echo 'Unexpected renderer or tray dependency'
+            exit 1
+          fi
+          grep -E '^iced_tiny_skia v' <<< "$graph"
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+      - run: cargo build --workspace --release --locked
+      - name: Package native Unix executables
+        if: runner.os != 'Windows'
+        run: |
+          target/release/ruri --version
+          tar -czf "$RUNNER_TEMP/${{ matrix.package }}" README.md docs \
+            -C "$GITHUB_WORKSPACE/plugins/files" manifest.json \
+            -C "$GITHUB_WORKSPACE/target/release" ruri ruri-files
+      - name: Package Windows executables
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./target/release/ruri.exe --version
+          Compress-Archive -Path target/release/ruri.exe, target/release/ruri-files.exe, plugins/files/manifest.json, README.md, docs -DestinationPath "$env:RUNNER_TEMP/${{ matrix.package }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/${{ matrix.package }}
+          archive: false
+          if-no-files-found: error

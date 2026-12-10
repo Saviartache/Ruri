@@ -1,0 +1,23 @@
+[package]
+name = "ruri-files"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "ruri-files"
+path = "main.rs"
+
+[features]
+benchmark = []
+
+[dependencies]
+dirs.workspace = true
+notify.workspace = true
+ruri-plugin-sdk.workspace = true
+rusqlite = { workspace = true, features = ["hooks"] }
+tokio = { workspace = true, features = ["rt"] }
+walkdir.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "process", "io-util", "time"] }

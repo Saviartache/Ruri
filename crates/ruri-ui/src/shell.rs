@@ -1,0 +1,329 @@
+use super::*;
+use iced::futures::{SinkExt, Stream};
+use iced::keyboard::{
+    Key, Modifiers,
+    key::{Code, Named, Physical},
+};
+use iced::{Size, Subscription, event, stream};
+use preferences::Change;
+
+#[derive(Default)]
+pub(super) struct Window {
+    pub id: Option<window::Id>,
+    pub focused: bool,
+    visible: bool,
+    showing: Option<std::time::Instant>,
+}
+
+fn external() -> impl Stream<Item = Message> {
+    stream::channel(16, async |mut out| {
+        let (controls, mut input) = mpsc::channel(16);
+        let (events, mut output) = mpsc::channel(32);
+        if out.send(Message::Start(controls, events)).await.is_err() {
+            return;
+        }
+        loop {
+            let message = tokio::select! {
+                Some(c) = input.recv() => Message::Control(c),
+                Some(e) = output.recv() => Message::Engine(Box::new(e)),
+                else => break,
+            };
+            if out.send(message).await.is_err() {
+                break;
+            }
+        }
+    })
+}
+
+fn keyboard_message(event: keyboard::Event, status: event::Status) -> Option<Message> {
+    use Named::{ArrowDown, ArrowLeft, ArrowRight, ArrowUp};
+
+    let keyboard::Event::KeyPressed {
+        key,
+        physical_key,
+        modifiers,
+        repeat,
+        ..
+    } = event
+    else {
+        return None;
+    };
+    let command = modifiers == Modifiers::COMMAND;
+    let ignored = status == event::Status::Ignored;
+    let key = match key {
+        // TextInput captures Escape to unfocus. The launcher also uses it for Back.
+        Key::Named(Named::Escape) if !repeat => key,
+        Key::Named(ArrowDown | ArrowUp) if command && !repeat => key,
+        Key::Named(ArrowDown | ArrowUp | ArrowLeft | ArrowRight)
+            if ignored && (!repeat || !command) =>
+        {
+            key
+        }
+        Key::Named(Named::Tab | Named::Enter | Named::PageDown | Named::Space)
+            if !repeat && ignored =>
+        {
+            key
+        }
+        Key::Character(_) if command && !repeat => match key.to_latin(physical_key) {
+            Some('k') => Key::Character("k".into()),
+            Some('s') => Key::Character("s".into()),
+            Some('c') if ignored => Key::Character("c".into()),
+            Some(',') => Key::Character(",".into()),
+            _ if physical_key == Physical::Code(Code::Comma) => Key::Character(",".into()),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    Some(Message::Key(key, modifiers))
+}
+
+impl App {
+    pub(super) fn initial_window(&mut self) -> Task<Message> {
+        if self.startup == Control::Background
+            && self.config.keep_window
+            && !ruri_platform::wayland()
+        {
+            return self.create_window(false);
+        }
+        self.control(self.startup)
+    }
+
+    pub(super) fn subscription(&self) -> Subscription<Message> {
+        Subscription::batch([
+            Subscription::run(external),
+            event::listen_with(|event, status, id| match event {
+                iced::Event::Window(
+                    event @ (window::Event::CloseRequested
+                    | window::Event::Focused
+                    | window::Event::Unfocused),
+                ) => Some(Message::Window(id, event)),
+                iced::Event::Keyboard(event) => keyboard_message(event, status),
+                _ => None,
+            }),
+        ])
+    }
+
+    pub(super) fn control(&mut self, command: Control) -> Task<Message> {
+        match command {
+            Control::Quit => {
+                self.quitting = true;
+                self.integration.take();
+                let tx = self.engine.clone();
+                return Task::perform(async move { tx.send(Instruction::Shutdown).await }, |r| {
+                    if r.is_err() {
+                        Message::Engine(Box::new(Event::Stopped))
+                    } else {
+                        Message::Idle
+                    }
+                });
+            }
+            Control::Background | Control::Version => return Task::none(),
+            Control::Hide => return self.hide(),
+            Control::Toggle if self.window.visible && self.window.focused => return self.hide(),
+            Control::Settings => self.open_preferences(),
+            _ => {}
+        }
+        self.window.visible = true;
+        if std::env::var_os("RURI_PROFILE").is_some() {
+            self.window.showing = Some(std::time::Instant::now());
+        }
+        if let Some(id) = self.window.id {
+            return window::set_mode(id, window::Mode::Windowed)
+                .chain(window::minimize(id, false))
+                .chain(window::resize(id, self.size()))
+                .chain(self.activate());
+        }
+        self.create_window(true)
+    }
+
+    fn create_window(&mut self, visible: bool) -> Task<Message> {
+        let (id, task) = window::open(window::Settings {
+            size: self.size(),
+            visible,
+            min_size: Some(Size::new(520., 320.)),
+            position: window::Position::Centered,
+            decorations: false,
+            level: window::Level::AlwaysOnTop,
+            exit_on_close_request: false,
+            ..Default::default()
+        });
+        self.window.id = Some(id);
+        task.map(Message::Opened)
+    }
+
+    pub(super) fn activate(&self) -> Task<Message> {
+        match self.window.id {
+            Some(id) if self.window.visible => window::gain_focus(id).chain(self.focus()),
+            _ => Task::none(),
+        }
+    }
+
+    pub(super) fn focused(&mut self, focused: bool) -> Task<Message> {
+        self.window.focused = focused && self.window.visible;
+        if self.window.focused
+            && let Some(start) = self.window.showing.take()
+        {
+            eprintln!("focus_us={}", start.elapsed().as_micros());
+            return operation::is_focused("query").map(|active| {
+                eprintln!("query_focus={active}");
+                Message::Idle
+            });
+        }
+        Task::none()
+    }
+
+    fn size(&self) -> Size {
+        if self.preferences.is_some() || !self.session.pages.is_empty() {
+            Size::new(850., 590.)
+        } else {
+            Size::new(740., 450.)
+        }
+    }
+
+    pub(super) fn resize(&self) -> Task<Message> {
+        self.window
+            .id
+            .map(|id| window::resize(id, self.size()))
+            .unwrap_or_default()
+            .chain(self.focus())
+    }
+
+    fn hide(&mut self) -> Task<Message> {
+        self.cancel();
+        self.menu = None;
+        self.confirmation = None;
+        self.window.visible = false;
+        self.window.focused = false;
+        self.window.showing = None;
+        match self.window.id {
+            Some(id) if self.config.keep_window && !ruri_platform::wayland() => {
+                window::set_mode(id, window::Mode::Hidden)
+            }
+            Some(id) => {
+                self.window.id = None;
+                window::close(id)
+            }
+            None => Task::none(),
+        }
+    }
+
+    pub(super) fn back(&mut self) -> Task<Message> {
+        if self.confirmation.take().is_some() || self.menu.take().is_some() {
+            return self.focus();
+        }
+        if self.preferences.is_some() {
+            if !self.saving() {
+                self.preferences = None;
+            }
+            return self.resize();
+        }
+        self.cancel();
+        self.notice.clear();
+        if self.session.back() {
+            self.editors.truncate(self.session.pages.len());
+            self.resize()
+        } else {
+            self.hide()
+        }
+    }
+
+    pub(super) fn key(&mut self, key: Key, mods: Modifiers) -> Task<Message> {
+        if key == Key::Named(Named::Escape) {
+            return self.back();
+        }
+        let form = self.preferences.is_none()
+            && self.menu.is_none()
+            && self.confirmation.is_none()
+            && self
+                .session
+                .pages
+                .last()
+                .is_some_and(|p| matches!(p.view, ruri_protocol::View::Form { .. }));
+        if key == Key::Named(Named::Tab) && !form {
+            return if mods.shift() {
+                operation::focus_previous()
+            } else {
+                operation::focus_next()
+            };
+        }
+        if self.confirmation.is_some() {
+            return if key == Key::Named(Named::Enter) {
+                self.update(Message::Confirm)
+            } else {
+                Task::none()
+            };
+        }
+        if self.preferences.is_some() {
+            return settings_key(key, mods)
+                .map(|change| self.preferences(change))
+                .unwrap_or_default();
+        }
+        if let Key::Character(c) = key {
+            return match c.as_str() {
+                "," => self.control(Control::Settings),
+                "k" => self.update(Message::Menu),
+                "c" => self.copy_cell(),
+                _ => Task::none(),
+            };
+        }
+        let submit = mods == Modifiers::COMMAND && key == Key::Named(Named::Enter);
+        if form && !submit {
+            return self.form_key(key, mods);
+        }
+        match key {
+            Key::Named(Named::ArrowUp) => self.step(-1, 0),
+            Key::Named(Named::ArrowDown) => self.step(1, 0),
+            Key::Named(Named::ArrowLeft) => self.step(0, -1),
+            Key::Named(Named::ArrowRight) => self.step(0, 1),
+            Key::Named(Named::PageDown) => self.update(Message::Page),
+            Key::Named(Named::Enter) => self.execute(self.menu.unwrap_or(0)),
+            _ => Task::none(),
+        }
+    }
+}
+
+fn settings_key(key: Key, mods: Modifiers) -> Option<Change> {
+    if mods != Modifiers::COMMAND {
+        return None;
+    }
+    match key.as_ref() {
+        Key::Named(Named::ArrowUp) => Some(Change::Step(-1)),
+        Key::Named(Named::ArrowDown) => Some(Change::Step(1)),
+        Key::Named(Named::ArrowLeft) => Some(Change::Adjust(-1)),
+        Key::Named(Named::ArrowRight | Named::Enter) => Some(Change::Adjust(1)),
+        Key::Character("s") => Some(Change::Save),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shortcuts_accept_non_latin_layouts_and_respect_editor_capture() {
+        let press = |key: Key, modifiers, repeat| keyboard::Event::KeyPressed {
+            modified_key: key.clone(),
+            key,
+            modifiers,
+            repeat,
+            physical_key: Physical::Code(Code::KeyK),
+            location: keyboard::Location::Standard,
+            text: None,
+        };
+        let letter = |mods| press(Key::Character("л".into()), mods, false);
+        assert!(keyboard_message(letter(Modifiers::NONE), event::Status::Ignored).is_none());
+        assert!(matches!(
+            keyboard_message(letter(Modifiers::COMMAND), event::Status::Ignored),
+            Some(Message::Key(Key::Character(c), _)) if c == "k"
+        ));
+        let enter = |repeat| press(Key::Named(Named::Enter), Modifiers::NONE, repeat);
+        assert!(keyboard_message(enter(false), event::Status::Captured).is_none());
+        assert!(keyboard_message(enter(true), event::Status::Ignored).is_none());
+        for direction in [Named::ArrowLeft, Named::ArrowRight] {
+            let arrow = press(Key::Named(direction), Modifiers::COMMAND, false);
+            assert!(keyboard_message(arrow.clone(), event::Status::Captured).is_none());
+            assert!(keyboard_message(arrow, event::Status::Ignored).is_some());
+        }
+    }
+}

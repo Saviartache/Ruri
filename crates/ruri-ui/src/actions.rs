@@ -1,0 +1,185 @@
+use super::*;
+use ruri_core::session::Scope;
+use ruri_protocol::{Action, Mode, Request, View};
+
+fn shift(index: usize, delta: isize, len: usize) -> usize {
+    index
+        .saturating_add_signed(delta)
+        .min(len.saturating_sub(1))
+}
+
+impl App {
+    pub(super) fn actions(&self) -> &[Action] {
+        let search = &self.session.search;
+        if let Some(page) = self.session.pages.last() {
+            return match &page.view {
+                View::List { items, .. } => items
+                    .get(page.selected)
+                    .map_or(&[], |r| r.actions.as_slice()),
+                View::Detail { actions, .. }
+                | View::Form { actions, .. }
+                | View::Table { actions, .. } => actions,
+            };
+        }
+        search
+            .results
+            .get(search.selected)
+            .map_or(&[], |r| r.item.actions.as_slice())
+    }
+
+    pub(super) fn select(&mut self, row: usize, col: usize) {
+        if let Some(page) = self.session.pages.last_mut() {
+            page.selected = row;
+            page.column = col;
+        } else {
+            self.session.search.selected = row;
+        }
+    }
+
+    pub(super) fn step(&mut self, dy: isize, dx: isize) -> Task<Message> {
+        if let Some(i) = self.menu {
+            self.menu = Some(shift(i, dy, self.actions().len()));
+            return Task::none();
+        }
+        let (row, col, height) = if let Some(page) = self.session.pages.last_mut() {
+            let (len, cols, height) = match &page.view {
+                View::List { items, .. } => (items.len(), 1, 54.),
+                View::Table { columns, rows, .. } => (rows.len(), columns.len(), 36.),
+                _ => return Task::none(),
+            };
+            page.selected = shift(page.selected, dy, len);
+            page.column = shift(page.column, dx, cols);
+            (page.selected, page.column, height)
+        } else {
+            if dx != 0 {
+                return Task::none();
+            }
+            let s = &mut self.session.search;
+            s.selected = shift(s.selected, dy, s.results.len());
+            (s.selected, 0, 54.)
+        };
+        operation::scroll_to(
+            "results",
+            operation::AbsoluteOffset {
+                x: Some(col.saturating_sub(2) as f32 * 180.),
+                y: Some(row.saturating_sub(3) as f32 * height),
+            },
+        )
+    }
+
+    pub(super) fn execute(&mut self, index: usize) -> Task<Message> {
+        let from_menu = self.menu.take().is_some();
+        let Some(action) = self.actions().get(index).cloned() else {
+            return Task::none();
+        };
+        let mut call = Invocation {
+            session_id: 1,
+            action_id: action.id,
+            ..Invocation::default()
+        };
+        let (plugin, method) = if let Some(page) = self.session.pages.last() {
+            call.view_id = Some(page.view.id().into());
+            match &page.view {
+                View::List { items, .. } => {
+                    call.result_id = items.get(page.selected).map(|i| i.id.clone());
+                }
+                View::Table { rows, .. } => {
+                    call.result_id = rows.get(page.selected).map(|r| r.id.clone());
+                }
+                View::Form { fields, .. } => {
+                    if let Err(e) = fields::validate(fields, &page.values) {
+                        self.notice = e;
+                        return Task::none();
+                    }
+                    call.values = page.values.clone();
+                }
+                View::Detail { .. } => {}
+            }
+            (page.plugin.clone(), Method::ActionExecute(call))
+        } else {
+            let search = &self.session.search;
+            let Some(hit) = search.results.get(search.selected) else {
+                return Task::none();
+            };
+            let plugin = hit.plugin.clone();
+            match hit.command {
+                Some(Mode::Search) => {
+                    let scope = Scope {
+                        plugin,
+                        title: hit.item.title.clone(),
+                        command: (!call.action_id.is_empty()).then_some(call.action_id),
+                    };
+                    self.cancel();
+                    self.session.enter(scope);
+                    return self.query(String::new()).chain(self.focus());
+                }
+                Some(Mode::Action) => (plugin, Method::CommandExecute(call)),
+                None => {
+                    call.result_id = Some(hit.item.id.clone());
+                    (plugin, Method::ActionExecute(call))
+                }
+            }
+        };
+        if action.confirm {
+            self.confirmation = Some((action.title, plugin, method));
+        } else {
+            self.invoke(plugin, method);
+            if from_menu {
+                return self.focus();
+            }
+        }
+        Task::none()
+    }
+
+    pub(super) fn invoke(&mut self, plugin: String, method: Method) {
+        let call = match &method {
+            Method::ActionExecute(v)
+            | Method::CommandExecute(v)
+            | Method::ViewEvent(v)
+            | Method::ViewPage(v) => v.clone(),
+            _ => return,
+        };
+        self.cancel();
+        self.notice.clear();
+        let id = self.next_id;
+        if self.send(Instruction::Call {
+            plugin: plugin.clone(),
+            request: Request::new(id, method),
+        }) {
+            self.pending = Some((id, plugin, call));
+        }
+    }
+
+    pub(super) fn page(&mut self) {
+        if let Some(page) = self.session.pages.last()
+            && let View::Table {
+                cursor: Some(c), ..
+            }
+            | View::List {
+                cursor: Some(c), ..
+            } = &page.view
+        {
+            self.invoke(
+                page.plugin.clone(),
+                Method::ViewPage(Invocation {
+                    session_id: 1,
+                    view_id: Some(page.view.id().into()),
+                    cursor: Some(c.clone()),
+                    ..Invocation::default()
+                }),
+            );
+        }
+    }
+
+    pub(super) fn copy_cell(&self) -> Task<Message> {
+        if let Some(page) = self.session.pages.last()
+            && let View::Table { rows, .. } = &page.view
+            && let Some(cell) = rows
+                .get(page.selected)
+                .and_then(|r| r.cells.get(page.column))
+        {
+            return iced::clipboard::write(pages::value(cell));
+        }
+        Task::none()
+    }
+}

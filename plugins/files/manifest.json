@@ -1,0 +1,25 @@
+{
+  "id": "ruri.files",
+  "name": "Files",
+  "description": "Search local files and folders by name, extension or path",
+  "version": "0.1.0",
+  "protocol_version": 1,
+  "entrypoint": {
+    "windows": "ruri-files.exe",
+    "macos": "ruri-files",
+    "linux": "ruri-files"
+  },
+  "lifecycle": "persistent",
+  "global_search": true,
+  "aliases": ["file", "files"],
+  "permissions": ["host.open_path", "host.reveal_path", "host.clipboard.write"],
+  "commands": [
+    { "id": "search", "title": "Search Files", "description": "Search indexed folders", "mode": "search" },
+    { "id": "reindex", "title": "Rebuild File Index", "description": "Rescan configured folders", "mode": "action" },
+    { "id": "cancel_scan", "title": "Stop File Scan", "description": "Keep the current index and continue watching changes", "mode": "action" }
+  ],
+  "settings": [
+    { "id": "roots", "title": "Folders to index · one absolute path per line", "kind": "multiline", "default": "" },
+    { "id": "exclusions", "title": "Exclude names or suffixes · one per line, e.g. *.zip", "kind": "multiline", "default": "" }
+  ]
+}

@@ -1,0 +1,14 @@
+[package]
+name = "ruri-desktop"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "ruri"
+path = "main.rs"
+
+[dependencies]
+ruri-core.workspace = true
+ruri-platform.workspace = true
+ruri-ui.workspace = true

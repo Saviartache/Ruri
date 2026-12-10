@@ -1,0 +1,224 @@
+//! Native Iced daemon.
+mod actions;
+mod display;
+mod fields;
+mod pages;
+mod preferences;
+mod search;
+mod shell;
+#[cfg(test)]
+#[path = "../tests/interaction/mod.rs"]
+mod tests;
+
+use iced::widget::{operation, text_editor};
+use iced::{Task, Theme, keyboard, window};
+use ruri_core::Plugin;
+use ruri_core::config::Config;
+use ruri_core::engine::{self, Event, Instruction};
+use ruri_core::session::Session;
+use ruri_platform::{Control, Instance, Integration};
+use ruri_protocol::{Invocation, Method};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
+use tokio::sync::mpsc;
+
+type Editors = BTreeMap<String, text_editor::Content>;
+type Element<'a> = iced::Element<'a, Message>;
+
+#[derive(Debug, Clone)]
+enum Message {
+    Start(mpsc::Sender<Control>, mpsc::Sender<Event>),
+    Control(Control),
+    PlatformError(String),
+    Engine(Box<Event>),
+    Window(window::Id, window::Event),
+    Opened(window::Id),
+    Key(keyboard::Key, keyboard::Modifiers),
+    Query(String),
+    Dispatch(u64),
+    Pick(usize),
+    Cell(usize, usize),
+    Execute(usize),
+    Menu,
+    Back,
+    Confirm,
+    Page,
+    Field(String, String),
+    Edit(String, text_editor::Action),
+    Preferences(preferences::Change),
+    Saved(Result<(), String>),
+    OpenedPath(Result<(), String>),
+    Copy(String),
+    Drag,
+    Idle,
+}
+
+struct App {
+    instance: Option<Instance>,
+    integration: Option<Integration>,
+    startup: Control,
+    window: shell::Window,
+    engine: mpsc::Sender<Instruction>,
+    receiver: Option<mpsc::Receiver<Instruction>>,
+    quitting: bool,
+    config_path: PathBuf,
+    config: Config,
+    plugins: Vec<Plugin>,
+    preferences: Option<preferences::Draft>,
+    session: Session,
+    editors: Vec<Editors>,
+    next_id: u64,
+    searching: BTreeSet<String>,
+    pending: Option<(u64, String, Invocation)>,
+    confirmation: Option<(String, String, Method)>,
+    menu: Option<usize>,
+    notice: String,
+}
+
+/// Start the native event loop on the main thread after acquiring the session lease.
+pub fn run(
+    instance: Instance,
+    startup: Control,
+    config_path: PathBuf,
+    config: Config,
+    plugins: Vec<Plugin>,
+    warnings: Vec<String>,
+) -> iced::Result {
+    let mut app = App::new(config_path, config, plugins);
+    app.instance = Some(instance);
+    app.startup = startup;
+    app.notice = warnings.join(" · ");
+    let state = RefCell::new(Some(app));
+    iced::daemon(
+        move || state.borrow_mut().take().expect("single daemon boot"),
+        App::update,
+        App::view,
+    )
+    .title("Ruri")
+    .theme(display::theme)
+    .subscription(App::subscription)
+    .run()
+}
+
+impl App {
+    fn new(config_path: PathBuf, config: Config, plugins: Vec<Plugin>) -> Self {
+        let (engine, receiver) = mpsc::channel(64);
+        Self {
+            instance: None,
+            integration: None,
+            startup: Control::Background,
+            window: shell::Window::default(),
+            engine,
+            receiver: Some(receiver),
+            quitting: false,
+            config_path,
+            config,
+            plugins,
+            preferences: None,
+            session: Session::default(),
+            editors: Vec::new(),
+            next_id: 1,
+            searching: BTreeSet::new(),
+            pending: None,
+            confirmation: None,
+            menu: None,
+            notice: String::new(),
+        }
+    }
+
+    fn start(
+        &mut self,
+        controls: mpsc::Sender<Control>,
+        output: mpsc::Sender<Event>,
+    ) -> Task<Message> {
+        let Some(instance) = self.instance.take() else {
+            return Task::none();
+        };
+        let (integration, warnings) = Integration::new(controls.clone(), &self.config.shortcut);
+        self.integration = Some(integration);
+        if std::env::var_os("RURI_PROFILE").is_some() {
+            eprintln!("platform_warnings={}", warnings.len());
+        }
+        for warning in warnings {
+            self.notice.push_str(&format!(" {warning}"));
+        }
+        let receiver = self.receiver.take().expect("unique engine receiver");
+        let runner = engine::run(self.plugins.clone(), receiver, output);
+        if let Err(e) = self.session.search.route(&self.plugins, self.next_id) {
+            self.notice = e;
+        }
+        Task::batch([
+            Task::perform(instance.serve(controls), |r| match r {
+                Err(e) => Message::PlatformError(e),
+                Ok(()) => Message::Idle,
+            }),
+            Task::perform(runner, |()| Message::Engine(Box::new(Event::Stopped))),
+            self.initial_window(),
+        ])
+    }
+
+    fn update(&mut self, message: Message) -> Task<Message> {
+        if self.quitting && !matches!(message, Message::Engine(_)) {
+            return Task::none();
+        }
+        match message {
+            Message::Start(input, output) => return self.start(input, output),
+            Message::Control(control) => return self.control(control),
+            Message::PlatformError(error) => {
+                eprintln!("Local control failed: {error}");
+                return self.control(Control::Quit);
+            }
+            Message::Engine(event) => return self.receive(*event),
+            Message::Window(id, event) if self.window.id == Some(id) => match event {
+                window::Event::Focused => return self.focused(true),
+                window::Event::Unfocused => return self.focused(false),
+                window::Event::CloseRequested => return self.control(Control::Hide),
+                _ => {}
+            },
+            Message::Opened(id) if self.window.id == Some(id) => return self.activate(),
+            Message::Key(key, modifiers) => return self.key(key, modifiers),
+            Message::Query(query) => return self.query(query),
+            Message::Dispatch(generation) => self.dispatch(generation),
+            Message::Pick(row) => {
+                self.select(row, 0);
+                return self.execute(0);
+            }
+            Message::Cell(row, col) => self.select(row, col),
+            Message::Execute(index) => return self.execute(index),
+            Message::Menu if self.menu.take().is_some() => return self.focus(),
+            Message::Menu if !self.actions().is_empty() => self.menu = Some(0),
+            Message::Back => return self.back(),
+            Message::Confirm => {
+                if let Some((_, plugin, method)) = self.confirmation.take() {
+                    self.invoke(plugin, method);
+                }
+            }
+            Message::Page => self.page(),
+            Message::Field(id, value) => self.change(id, value),
+            Message::Edit(id, action) => self.edit(id, action),
+            Message::Preferences(change) => return self.preferences(change),
+            Message::Saved(result) => return self.saved(result),
+            Message::OpenedPath(Ok(())) => return self.control(Control::Hide),
+            Message::OpenedPath(Err(e)) => self.notice = e,
+            Message::Copy(text) => return iced::clipboard::write(text),
+            Message::Drag => return self.window.id.map(window::drag).unwrap_or_default(),
+            Message::Opened(_) | Message::Window(..) | Message::Menu | Message::Idle => {}
+        }
+        Task::none()
+    }
+
+    fn focus(&self) -> Task<Message> {
+        if self.preferences.is_none() && self.session.pages.is_empty() {
+            operation::focus("query")
+        } else if self.preferences.is_none()
+            && let Some(page) = self.session.pages.last()
+            && let ruri_protocol::View::Form { fields, .. } = &page.view
+            && let Some(field) = fields.get(page.selected)
+        {
+            operation::focus(field.id.clone())
+        } else {
+            operation::focus_next()
+        }
+    }
+}
