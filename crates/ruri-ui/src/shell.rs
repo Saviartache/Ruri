@@ -182,6 +182,9 @@ impl App {
     }
 
     pub(super) fn focused(&mut self, focused: bool) -> Task<Message> {
+        if !focused && self.window.focused && self.in_search() {
+            return self.hide();
+        }
         self.window.focused = focused && self.window.visible;
         if self.window.focused
             && let Some(start) = self.window.showing.take()
@@ -195,11 +198,15 @@ impl App {
         Task::none()
     }
 
+    pub(super) fn in_search(&self) -> bool {
+        self.preferences.is_none() && self.session.pages.is_empty()
+    }
+
     fn size(&self) -> Size {
-        let inner = if self.preferences.is_some() || !self.session.pages.is_empty() {
-            Size::new(850., 590.)
-        } else {
+        let inner = if self.in_search() {
             Size::new(740., 450.)
+        } else {
+            Size::new(850., 590.)
         };
         frame::outer(inner)
     }

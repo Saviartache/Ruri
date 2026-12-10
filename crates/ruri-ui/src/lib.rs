@@ -240,7 +240,7 @@ impl App {
     }
 
     fn focus(&self) -> Task<Message> {
-        if self.preferences.is_none() && self.session.pages.is_empty() {
+        if self.in_search() {
             operation::focus("query")
         } else if self.preferences.is_none()
             && let Some(page) = self.session.pages.last()

@@ -3,6 +3,8 @@ use iced::keyboard::{Key, Modifiers, key::Named};
 use ruri_core::session::Page;
 use ruri_protocol::{Action, Field, Kind, Outcome, Response, View};
 
+mod focus;
+
 fn app() -> App {
     App::new(PathBuf::new(), Config::default(), Vec::new())
 }
