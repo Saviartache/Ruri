@@ -1,24 +1,28 @@
 use super::*;
-use iced::widget::{column, row, scrollable, text};
-use iced::{Center, Fill};
-use ruri_protocol::{Kind, Mode};
-use uikit::layout::gap;
-use uikit::scrollbar;
-use uikit::tokens::type_scale;
-use uikit::widgets::{Badge, Button, Card, Slider, TextInput, Toggle};
+use keys::Choice;
+use ruri_protocol::Kind;
+pub(super) use scroll::reveal_focus;
 
 mod keys;
+mod scroll;
+mod view;
+
+#[cfg(test)]
+#[path = "../tests/preferences/mod.rs"]
+mod tests;
 
 pub(super) struct Draft {
     config: Config,
     plugins: Vec<Plugin>,
     pub editors: Editors,
     saving: bool,
-    selected: usize,
+    selected: Choice,
+    navigating: bool,
 }
 
 #[derive(Clone, Debug)]
 pub(super) enum Change {
+    Open(Option<usize>),
     Shortcut(String),
     Dark(bool),
     Retain(bool),
@@ -43,85 +47,8 @@ impl Draft {
             && !self.saving
         {
             p.settings.insert(key.into(), value);
+            self.navigating = false;
         }
-    }
-
-    pub fn view(&self) -> Element<'_> {
-        let config = &self.config;
-        let delay = config.debounce_ms as u16;
-        let general = column![
-            text("General").size(type_scale::TITLE),
-            text("Ruri stays available from the tray and the command line.").size(type_scale::LEAD),
-            text("Global shortcut").size(type_scale::LEAD),
-            TextInput::new("Alt+Space", &config.shortcut).on_input(|s| msg(Change::Shortcut(s))),
-            text(format!("Input delay · {} ms", config.debounce_ms)).size(type_scale::LEAD),
-            Slider::new(0..=500, delay, |v| msg(Change::Delay(v))),
-            Toggle::new(config.keep_window)
-                .label("Keep window in memory when hidden")
-                .on_toggle(|v| msg(Change::Retain(v))),
-        ]
-        .spacing(gap::SM);
-        let mut content = column![
-            Card::new(general),
-            text("Plugins").size(type_scale::TITLE),
-            text("Enable only trusted native programs. Global search shares your queries.")
-                .size(type_scale::LEAD),
-        ]
-        .padding(scrollbar::safe(gap::LG))
-        .spacing(gap::MD);
-        for (i, p) in self.plugins.iter().enumerate() {
-            content = content.push(self.plugin(i, p));
-        }
-        scrollable(content)
-            .direction(scrollbar::vertical())
-            .style(scrollbar::style())
-            .height(Fill)
-            .into()
-    }
-
-    fn plugin<'a>(&'a self, i: usize, p: &'a Plugin) -> Element<'a> {
-        let m = &p.manifest;
-        let heading = row![
-            text(&m.name)
-                .size(type_scale::TITLE)
-                .wrapping(text::Wrapping::WordOrGlyph)
-                .width(Fill),
-            Badge::new(&m.version),
-            Toggle::new(p.enabled)
-                .label("Enabled")
-                .on_toggle(move |v| msg(Change::Enabled(i, v))),
-            Toggle::new(p.global)
-                .label("Global search")
-                .on_toggle(move |v| msg(Change::Global(i, v))),
-        ]
-        .spacing(gap::MD)
-        .align_y(Center);
-        let mut content = column![
-            heading,
-            text(format!("{} · {:?}", m.id, m.permissions))
-                .size(type_scale::LEAD)
-                .wrapping(text::Wrapping::WordOrGlyph),
-            text(p.executable.display().to_string())
-                .size(type_scale::BODY)
-                .wrapping(text::Wrapping::WordOrGlyph)
-                .style(text::secondary),
-        ]
-        .spacing(gap::MD);
-        for field in &m.settings {
-            content = content.push(fields::field(
-                field,
-                format!("{i}/{}", field.id),
-                &p.settings,
-                &self.editors,
-            ));
-        }
-        for c in m.commands.iter().filter(|c| c.mode == Mode::Action) {
-            content = content.push(
-                Button::secondary(&c.title)
-                    .on_press_maybe(p.enabled.then(|| msg(Change::Command(i, c.id.clone())))),
-            );
-        }
-        Card::new(content).into()
     }
 }
 
@@ -154,7 +81,8 @@ impl App {
             plugins: self.plugins.clone(),
             editors,
             saving: false,
-            selected: 0,
+            selected: Choice::Theme,
+            navigating: false,
         });
     }
 
@@ -166,15 +94,25 @@ impl App {
         let Some(draft) = self.preferences.as_mut().filter(|d| !d.saving) else {
             return Task::none();
         };
+        draft.navigating = matches!(change, Change::Step(_) | Change::Adjust(_));
         match change {
+            Change::Open(plugin) => {
+                if plugin.is_some_and(|i| i >= draft.plugins.len()) {
+                    return Task::none();
+                }
+                self.notice.clear();
+                draft.selected = plugin.map_or(Choice::Theme, Choice::Enable);
+                return scroll::open();
+            }
             Change::Step(delta) => {
                 self.notice.clear();
                 draft.step(delta);
-                return operation::focus("settings-choice");
+                return scroll::reveal();
             }
             Change::Adjust(delta) => {
                 self.notice.clear();
                 draft.adjust(delta);
+                return scroll::reveal();
             }
             Change::Shortcut(s) => draft.config.shortcut = s,
             Change::Dark(v) => draft.config.dark = v,
@@ -209,10 +147,13 @@ impl App {
         let Some(draft) = self.preferences.as_mut() else {
             return Task::none();
         };
-        for p in &draft.plugins {
-            if let Err(e) = fields::validate(&p.manifest.settings, &p.settings) {
+        for (i, p) in draft.plugins.iter().enumerate() {
+            if let Some((j, e)) = fields::invalid_field(&p.manifest.settings, &p.settings) {
                 self.notice = e;
-                return Task::none();
+                draft.selected = Choice::Field(i, j);
+                draft.navigating = true;
+                let id = format!("{i}/{}", p.manifest.settings[j].id);
+                return scroll::reveal().chain(operation::focus(id));
             }
         }
         if draft.config.shortcut != self.config.shortcut
@@ -220,7 +161,8 @@ impl App {
             && let Err(e) = integration.set_shortcut(&draft.config.shortcut)
         {
             self.notice = e;
-            return Task::none();
+            draft.selected = Choice::Theme;
+            return scroll::open().chain(operation::focus("settings-shortcut"));
         }
         draft.saving = true;
         draft.config.remember(&draft.plugins);
@@ -277,7 +219,6 @@ impl App {
         if reload {
             self.send(Instruction::Reload(self.plugins.clone()));
         }
-        self.dispatch(self.next_id);
-        self.resize()
+        self.dispatch(self.next_id).chain(self.resize())
     }
 }

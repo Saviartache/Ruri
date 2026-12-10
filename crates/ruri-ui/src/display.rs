@@ -1,63 +1,43 @@
 use super::*;
 use iced::widget::{column, container, row, scrollable, stack, text};
 use iced::{Center, Fill};
-use ruri_protocol::{Icon, SearchResult};
-use uikit::font::{glyph, icon};
+use ruri_protocol::{Action, Icon, SearchResult};
+use uikit::font::{ICON_SIZE, glyph, icon};
 use uikit::layout::{Sizable, gap};
 use uikit::scrollbar;
 use uikit::tokens::type_scale;
-use uikit::widgets::{Badge, Draggable, Modal, Selectable, modal};
+use uikit::widgets::{Button, Draggable, Modal, Selectable, modal};
 use uikit::window::{Frame, frame, header, resize_grip};
 
+mod results;
 mod toolbar;
 
-pub(super) const ROW_HEIGHT: f32 = 54.0;
+const ROW_HEIGHT: f32 = 54.0;
+pub(super) const SELECTED: &str = "selected-row";
 
-fn glyph(icon: Icon) -> char {
-    match icon {
-        Icon::Command => glyph::TERMINAL,
-        Icon::Document => glyph::FILE_TEXT,
-        Icon::File => glyph::FILE,
-        Icon::Folder => glyph::FOLDER,
-        Icon::Person => glyph::USER,
-        Icon::Table => glyph::TABLE,
-        Icon::Plugin => glyph::PUZZLE_PIECE,
-        Icon::Search => glyph::SEARCH,
+fn action_icon(action: &Action) -> char {
+    match action.id.as_str() {
+        "" | "search" => glyph::SEARCH,
+        "open" => glyph::EXTERNAL_LINK,
+        "reveal" => glyph::FOLDER_OPEN,
+        "copy" => glyph::COPY,
+        "properties" => glyph::INFO_CIRCLE,
+        "reindex" => glyph::REFRESH,
+        "cancel_scan" => glyph::STOP_CIRCLE,
+        "save" | "submit" => glyph::CHECK,
+        "delete" => glyph::TRASH,
+        _ if action.confirm => glyph::WARNING,
+        _ => glyph::BOLT,
     }
 }
 
-pub(super) fn item<'a>(
-    item: &'a SearchResult,
-    i: usize,
-    active: bool,
-    source: &'a str,
-) -> Element<'a> {
-    let line = |s: &'a str| text(s).wrapping(text::Wrapping::None);
-    let label = column![
-        line(&item.title).size(type_scale::TITLE),
-        line(&item.subtitle)
-            .size(type_scale::LEAD)
-            .style(text::secondary),
-    ]
-    .spacing(gap::XS);
-    let symbol = icon(glyph(item.icon)).size(18).style(text::primary);
-    let content = row![
-        container(symbol)
-            .center(32)
-            .style(uikit::container::pill_badge),
-        container(label).width(Fill).clip(true),
-        container(line(source).size(type_scale::BODY).style(text::secondary))
-            .max_width(150)
-            .clip(true),
-    ]
-    .spacing(gap::MD)
-    .align_y(Center);
-    Selectable::new(content)
-        .selected(active)
-        .on_press(Message::Pick(i))
-        .h(ROW_HEIGHT)
-        .into()
+fn symbol(code: char) -> iced::widget::Text<'static> {
+    icon(code)
+        .size(ICON_SIZE)
+        .line_height(text::LineHeight::Relative(1.0))
 }
+
+pub(super) use results::item;
 
 impl App {
     pub(super) fn view(&self, id: window::Id) -> Element<'_> {
@@ -78,7 +58,11 @@ impl App {
                 .into()
         } else {
             let inset = scrollbar::corner_inset(frame::RADIUS);
-            column![self.toolbar(), self.content()]
+            column![self.toolbar()]
+                .push((!self.notice.is_empty()).then(|| self.notice_bar()))
+                .push(self.content())
+                .width(Fill)
+                .height(Fill)
                 .padding(iced::padding::bottom(inset))
                 .into()
         };
@@ -89,6 +73,21 @@ impl App {
         Frame::new(stack![screen, grip]).into()
     }
 
+    fn notice_bar(&self) -> Element<'_> {
+        let label = text(&self.notice)
+            .size(type_scale::LEAD)
+            .wrapping(text::Wrapping::WordOrGlyph);
+        let notice = scrollable(container(label).padding(scrollbar::safe(gap::SM)))
+            .direction(scrollbar::vertical())
+            .style(scrollbar::style())
+            .width(Fill);
+        let close = Button::icon(glyph::CLOSE).on_press(Message::DismissNotice);
+        let line = row![container(notice).width(Fill).max_height(64), close]
+            .spacing(gap::SM)
+            .align_y(Center);
+        container(line).padding([gap::XS, gap::LG]).into()
+    }
+
     fn content(&self) -> Element<'_> {
         if let Some(selected) = self.menu {
             let mut list = column![].width(Fill);
@@ -96,16 +95,31 @@ impl App {
                 let label = text(&action.title)
                     .size(type_scale::TITLE)
                     .wrapping(text::Wrapping::None);
+                let mut line = row![
+                    symbol(action_icon(action)),
+                    container(label).width(Fill).clip(true)
+                ]
+                .align_y(Center)
+                .spacing(gap::MD);
+                if i == selected {
+                    line = line.push(text("Enter").size(type_scale::BODY));
+                }
+                let mut content = container(line).center_y(Fill);
+                if i == selected {
+                    content = content.id(SELECTED);
+                }
                 list = list.push(
-                    Selectable::new(label)
+                    Selectable::new(content)
+                        .padding([0.0, gap::MD])
                         .selected(i == selected)
                         .on_press(Message::Execute(i)),
                 );
             }
-            return scrollable(list.padding(scrollbar::safe(gap::SM)))
+            return scrollable(list.padding(scrollbar::symmetric([gap::XS, gap::LG])))
                 .direction(scrollbar::vertical())
                 .style(scrollbar::style())
                 .id("actions")
+                .width(Fill)
                 .height(Fill)
                 .into();
         }
@@ -116,39 +130,5 @@ impl App {
         } else {
             self.results()
         }
-    }
-
-    fn results(&self) -> Element<'_> {
-        let search = &self.session.search;
-        if search.results.is_empty() {
-            let message = if self.searching.is_empty() {
-                "No results"
-            } else {
-                "Searching…"
-            };
-            return container(text(message).style(text::secondary))
-                .center(Fill)
-                .into();
-        }
-        let label = if search.query.is_empty() {
-            "Quick access"
-        } else {
-            "Results"
-        };
-        let mut list = column![container(Badge::new(label)).padding([gap::XS, gap::MD])];
-        for (i, hit) in search.results.iter().enumerate() {
-            let source = self
-                .plugins
-                .iter()
-                .find(|p| p.manifest.id == hit.plugin)
-                .map_or(hit.plugin.as_str(), |p| &p.manifest.name);
-            list = list.push(item(&hit.item, i, i == search.selected, source));
-        }
-        scrollable(list.padding(scrollbar::safe(gap::SM)))
-            .id("results")
-            .direction(scrollbar::vertical())
-            .style(scrollbar::style())
-            .height(Fill)
-            .into()
     }
 }

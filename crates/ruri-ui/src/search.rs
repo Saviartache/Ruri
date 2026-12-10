@@ -1,20 +1,15 @@
 use super::*;
-use ruri_core::session::{LIMIT, Page};
-use ruri_protocol::{HostOperation, Outcome, Request, Response, Search, View};
-use std::time::Duration;
+use ruri_core::session::Page;
+use ruri_protocol::{HostOperation, Outcome, Response, View};
+
+mod refresh;
+pub(super) use refresh::Refresh;
+
+fn first_result() -> Task<Message> {
+    operation::snap_to("results", operation::RelativeOffset::START)
+}
 
 impl App {
-    pub(super) fn cancel(&mut self) {
-        if !self.searching.is_empty() {
-            self.send(Instruction::Cancel(self.session.search.generation));
-            self.searching.clear();
-        }
-        if let Some((id, ..)) = self.pending.take() {
-            self.send(Instruction::Cancel(id));
-        }
-        self.next_id += 1;
-    }
-
     pub(super) fn send(&mut self, command: Instruction) -> bool {
         if self.engine.try_send(command).is_err() {
             self.notice = "Engine busy. Try again.".into();
@@ -23,60 +18,10 @@ impl App {
         true
     }
 
-    pub(super) fn query(&mut self, query: String) -> Task<Message> {
-        if query.len() > 8192 {
-            self.notice = "Query is too long".into();
-            return Task::none();
-        }
-        self.cancel();
-        self.menu = None;
-        self.notice.clear();
-        self.session.search.query = query;
-        let generation = self.next_id;
-        let delay = self.config.debounce_ms;
-        if delay == 0 || self.session.search.query.is_empty() {
-            self.dispatch(generation);
-            return Task::none();
-        }
-        self.session.search.results.clear();
-        self.session.search.selected = 0;
-        Task::perform(
-            async move { tokio::time::sleep(Duration::from_millis(delay)).await },
-            move |_| Message::Dispatch(generation),
-        )
-    }
-
-    pub(super) fn dispatch(&mut self, id: u64) {
-        if id != self.next_id {
-            return;
-        }
-        let route = match self.session.search.route(&self.plugins, id) {
-            Ok(route) => route,
-            Err(error) => {
-                self.notice = error;
-                return;
-            }
-        };
-        let search = Search {
-            session_id: 1,
-            query_id: id,
-            query: route.query,
-            limit: LIMIT,
-            timeout_ms: 5000,
-            context: self
-                .session
-                .search
-                .scope
-                .as_ref()
-                .and_then(|s| s.command.clone()),
-        };
-        for plugin in route.plugins {
-            if self.send(Instruction::Call {
-                plugin: plugin.clone(),
-                request: Request::new(id, Method::Search(search.clone())),
-            }) {
-                self.searching.insert(plugin);
-            }
+    fn finish_search(&mut self, plugin: &str) {
+        self.searching.remove(plugin);
+        if self.searching.is_empty() {
+            self.clear_stale();
         }
     }
 
@@ -102,8 +47,18 @@ impl App {
             Event::Stopped => unreachable!(),
         };
         match response {
-            Response::Results(batch) if self.active(&plugin, batch.request_id) => {
+            Response::Results(batch)
+                if batch.session_id == 1
+                    && batch.request_id == batch.query_id
+                    && batch.query_id == self.session.search.generation
+                    && self.searching.contains(&plugin)
+                    && !batch.results.is_empty() =>
+            {
+                let replaced = self.clear_stale();
                 self.session.search.merge(&plugin, batch);
+                if replaced {
+                    return first_result();
+                }
             }
             Response::Progress {
                 request_id,
@@ -116,7 +71,7 @@ impl App {
             }
             Response::Success { id, result } if self.active(&plugin, id) => {
                 if id == self.session.search.generation {
-                    self.searching.remove(&plugin);
+                    self.finish_search(&plugin);
                     if let Outcome::Notification(text) = result {
                         self.notice = text;
                     }
@@ -142,7 +97,7 @@ impl App {
             return false;
         }
         if id == self.session.search.generation {
-            self.searching.remove(plugin);
+            self.finish_search(plugin);
         } else {
             self.pending = None;
         }

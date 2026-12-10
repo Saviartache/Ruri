@@ -10,6 +10,13 @@ fn shift(index: usize, delta: isize, len: usize) -> usize {
 
 impl App {
     pub(super) fn actions(&self) -> &[Action] {
+        if self.search_stale() {
+            return &[];
+        }
+        self.visible_actions()
+    }
+
+    pub(super) fn visible_actions(&self) -> &[Action] {
         let search = &self.session.search;
         if let Some(page) = self.session.pages.last() {
             return match &page.view {
@@ -37,43 +44,38 @@ impl App {
     }
 
     pub(super) fn step(&mut self, dy: isize, dx: isize) -> Task<Message> {
+        if self.search_stale() {
+            return Task::none();
+        }
         if let Some(i) = self.menu {
             let next = shift(i, dy, self.actions().len());
             self.menu = Some(next);
-            return operation::scroll_to(
-                "actions",
-                operation::AbsoluteOffset {
-                    x: None,
-                    y: Some(next.saturating_sub(2) as f32 * uikit::control::CONTROL_HEIGHT),
-                },
-            );
+            return uikit::scrollbar::reveal("actions", display::SELECTED);
         }
-        let (row, col, height) = if let Some(page) = self.session.pages.last_mut() {
-            let (len, cols, height) = match &page.view {
-                View::List { items, .. } => (items.len(), 1, display::ROW_HEIGHT),
+        if let Some(page) = self.session.pages.last_mut() {
+            match &page.view {
+                View::List { items, .. } => page.selected = shift(page.selected, dy, items.len()),
                 View::Table { columns, rows, .. } => {
-                    (rows.len(), columns.len(), uikit::control::CONTROL_HEIGHT)
+                    page.selected = shift(page.selected, dy, rows.len());
+                    page.column = shift(page.column, dx, columns.len());
+                    let offset = operation::AbsoluteOffset {
+                        x: Some(page.column.saturating_sub(2) as f32 * pages::CELL_WIDTH),
+                        y: Some(
+                            page.selected.saturating_sub(3) as f32 * uikit::control::CONTROL_HEIGHT,
+                        ),
+                    };
+                    return operation::scroll_to("results", offset);
                 }
                 _ => return Task::none(),
-            };
-            page.selected = shift(page.selected, dy, len);
-            page.column = shift(page.column, dx, cols);
-            (page.selected, page.column, height)
+            }
         } else {
             if dx != 0 {
                 return Task::none();
             }
             let s = &mut self.session.search;
             s.selected = shift(s.selected, dy, s.results.len());
-            (s.selected, 0, display::ROW_HEIGHT)
-        };
-        operation::scroll_to(
-            "results",
-            operation::AbsoluteOffset {
-                x: Some(col.saturating_sub(2) as f32 * pages::CELL_WIDTH),
-                y: Some(row.saturating_sub(3) as f32 * height),
-            },
-        )
+        }
+        uikit::scrollbar::reveal("results", display::SELECTED)
     }
 
     pub(super) fn execute(&mut self, index: usize) -> Task<Message> {

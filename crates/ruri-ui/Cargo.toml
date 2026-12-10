@@ -10,3 +10,12 @@ ruri-core.workspace = true
 ruri-platform.workspace = true
 ruri-protocol.workspace = true
 tokio = { workspace = true, features = ["rt", "sync", "time", "macros"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSResponder", "NSScreen", "NSView", "NSWindow"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+x11-dl = "2.21.0"

@@ -1,7 +1,7 @@
 use super::{Draft, Kind};
-use crate::CMD;
 
-enum Choice {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Choice {
     Theme,
     Enable(usize),
     Global(usize),
@@ -10,73 +10,60 @@ enum Choice {
     Keep,
 }
 
-fn state(on: bool) -> &'static str {
-    if on { "on" } else { "off" }
+impl Choice {
+    pub(super) fn plugin(self) -> Option<usize> {
+        match self {
+            Self::Enable(i) | Self::Global(i) | Self::Field(i, _) => Some(i),
+            Self::Theme | Self::Delay | Self::Keep => None,
+        }
+    }
 }
 
 impl Draft {
     fn choices(&self) -> impl Iterator<Item = Choice> + '_ {
-        let plugins = self.plugins.iter().enumerate().flat_map(|(i, p)| {
+        let selected = self.selected;
+        let plugins = self.plugins.iter().enumerate().flat_map(move |(i, p)| {
             let fields = p
                 .manifest
                 .settings
                 .iter()
                 .enumerate()
                 .filter_map(move |(j, f)| {
-                    matches!(f.kind, Kind::Toggle | Kind::Checkbox | Kind::Select(_))
-                        .then_some(Choice::Field(i, j))
+                    let choice = Choice::Field(i, j);
+                    let adjustable =
+                        matches!(f.kind, Kind::Toggle | Kind::Checkbox | Kind::Select(_));
+                    (adjustable || selected == choice).then_some(choice)
                 });
             [Choice::Enable(i), Choice::Global(i)]
                 .into_iter()
                 .chain(fields)
         });
-        std::iter::once(Choice::Theme)
+        [Choice::Theme, Choice::Keep, Choice::Delay]
+            .into_iter()
             .chain(plugins)
-            .chain([Choice::Delay, Choice::Keep])
     }
 
     pub(super) fn step(&mut self, delta: isize) {
-        let count = self.choices().count();
-        self.selected = (self.selected as isize + delta).rem_euclid(count as isize) as usize;
-    }
-
-    pub(crate) fn hint(&self) -> String {
-        let label = match self.choices().nth(self.selected).unwrap_or(Choice::Theme) {
-            Choice::Theme => format!("Dark theme {}", state(self.config.dark)),
-            Choice::Enable(i) => {
-                let p = &self.plugins[i];
-                format!("{} · enabled {}", p.manifest.name, state(p.enabled))
-            }
-            Choice::Global(i) => {
-                let p = &self.plugins[i];
-                format!("{} · global {}", p.manifest.name, state(p.global))
-            }
-            Choice::Field(i, j) => {
-                let p = &self.plugins[i];
-                let f = &p.manifest.settings[j];
-                format!("{} · {}", f.title, p.settings[&f.id])
-            }
-            Choice::Delay => format!("Delay {} ms", self.config.debounce_ms),
-            Choice::Keep => format!("Keep window {}", state(self.config.keep_window)),
-        };
-        format!("{CMD} ↑↓ select   {CMD} ←→ change     {label}")
+        let current = self.choices().position(|c| c == self.selected).unwrap_or(0);
+        let next = (current as isize + delta).rem_euclid(self.choices().count() as isize);
+        let choice = self.choices().nth(next as usize).unwrap_or(Choice::Theme);
+        self.selected = choice;
     }
 
     pub(super) fn adjust(&mut self, delta: isize) {
-        let choice = self.choices().nth(self.selected);
-        match choice {
-            Some(Choice::Theme) => self.config.dark = !self.config.dark,
-            Some(Choice::Enable(i)) => self.plugins[i].enabled = !self.plugins[i].enabled,
-            Some(Choice::Global(i)) => self.plugins[i].global = !self.plugins[i].global,
-            Some(Choice::Keep) => self.config.keep_window = !self.config.keep_window,
-            Some(Choice::Delay) => {
+        match self.selected {
+            Choice::Theme => self.config.dark = !self.config.dark,
+            Choice::Enable(i) => self.plugins[i].enabled = !self.plugins[i].enabled,
+            Choice::Global(i) => self.plugins[i].global = !self.plugins[i].global,
+            Choice::Keep => self.config.keep_window = !self.config.keep_window,
+            Choice::Delay => {
                 self.config.debounce_ms = self
                     .config
                     .debounce_ms
                     .saturating_add_signed(delta as i64)
                     .min(500);
             }
-            Some(Choice::Field(i, j)) => {
+            Choice::Field(i, j) => {
                 let p = &mut self.plugins[i];
                 let f = &p.manifest.settings[j];
                 let current = &p.settings[&f.id];
@@ -84,7 +71,6 @@ impl Draft {
                     p.settings.insert(f.id.clone(), next);
                 }
             }
-            None => {}
         }
     }
 }

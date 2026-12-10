@@ -94,7 +94,7 @@ impl App {
     }
 
     pub(super) fn page_view<'a>(&'a self, page: &'a Page) -> Element<'a> {
-        let mut content = column![].padding(scrollbar::safe(gap::MD));
+        let mut content = column![].padding(scrollbar::symmetric([gap::XS, gap::LG]));
         match &page.view {
             View::List { items, .. } => {
                 let mut previous = None;

@@ -8,12 +8,16 @@ use iced::{Size, Subscription, event, stream};
 use preferences::Change;
 use uikit::window::frame;
 
+mod placement;
+
 #[derive(Default)]
 pub(super) struct Window {
     pub id: Option<window::Id>,
     pub focused: bool,
     visible: bool,
     showing: Option<std::time::Instant>,
+    #[cfg(target_os = "linux")]
+    centering: Option<iced::task::Handle>,
 }
 
 fn external() -> impl Stream<Item = Message> {
@@ -124,6 +128,7 @@ impl App {
             Control::Settings => self.open_preferences(),
             _ => {}
         }
+        let resume = self.resume_search();
         self.window.visible = true;
         if std::env::var_os("RURI_PROFILE").is_some() {
             self.window.showing = Some(std::time::Instant::now());
@@ -132,9 +137,10 @@ impl App {
             return window::set_mode(id, window::Mode::Windowed)
                 .chain(window::minimize(id, false))
                 .chain(window::resize(id, self.size()))
-                .chain(self.activate());
+                .chain(self.activate())
+                .chain(resume);
         }
-        self.create_window(true)
+        self.create_window(true).chain(resume)
     }
 
     fn create_window(&mut self, visible: bool) -> Task<Message> {
@@ -165,9 +171,12 @@ impl App {
         task.map(Message::Opened)
     }
 
-    pub(super) fn activate(&self) -> Task<Message> {
+    pub(super) fn activate(&mut self) -> Task<Message> {
         match self.window.id {
-            Some(id) if self.window.visible => window::gain_focus(id).chain(self.focus()),
+            Some(id) if self.window.visible => Task::batch([
+                self.window.center(id, self.size()),
+                window::gain_focus(id).chain(self.focus()),
+            ]),
             _ => Task::none(),
         }
     }
@@ -195,12 +204,12 @@ impl App {
         frame::outer(inner)
     }
 
-    pub(super) fn resize(&self) -> Task<Message> {
-        self.window
-            .id
-            .map(|id| window::resize(id, self.size()))
-            .unwrap_or_default()
-            .chain(self.focus())
+    pub(super) fn resize(&mut self) -> Task<Message> {
+        let Some(id) = self.window.id else {
+            return self.focus();
+        };
+        let size = self.size();
+        window::resize(id, size).chain(Task::batch([self.window.center(id, size), self.focus()]))
     }
 
     fn hide(&mut self) -> Task<Message> {
@@ -210,6 +219,8 @@ impl App {
         self.window.visible = false;
         self.window.focused = false;
         self.window.showing = None;
+        #[cfg(target_os = "linux")]
+        self.window.centering.take();
         match self.window.id {
             Some(id) if self.config.keep_window && !ruri_platform::wayland() => {
                 window::set_mode(id, window::Mode::Hidden)
@@ -229,12 +240,15 @@ impl App {
         if self.preferences.is_some() {
             if !self.saving() {
                 self.preferences = None;
+                self.notice.clear();
+                return self.resume_search().chain(self.resize());
             }
-            return self.resize();
+            return Task::none();
         }
         self.cancel();
         self.notice.clear();
         if self.session.back() {
+            self.discard_search();
             self.editors.truncate(self.session.pages.len());
             self.resize()
         } else {
@@ -255,10 +269,15 @@ impl App {
                 .last()
                 .is_some_and(|p| matches!(p.view, ruri_protocol::View::Form { .. }));
         if key == Key::Named(Named::Tab) && !form {
-            return if mods.shift() {
+            let focus = if mods.shift() {
                 operation::focus_previous()
             } else {
                 operation::focus_next()
+            };
+            return if self.preferences.is_some() {
+                focus.chain(preferences::reveal_focus())
+            } else {
+                focus
             };
         }
         if self.confirmation.is_some() {

@@ -31,7 +31,14 @@ pub(super) fn editors(page: &Page) -> Editors {
 }
 
 pub(super) fn validate(fields: &[Field], values: &Settings) -> Result<(), String> {
-    for field in fields {
+    match invalid_field(fields, values) {
+        Some((_, error)) => Err(error),
+        None => Ok(()),
+    }
+}
+
+pub(super) fn invalid_field(fields: &[Field], values: &Settings) -> Option<(usize, String)> {
+    for (index, field) in fields.iter().enumerate() {
         let value = values.get(&field.id).map_or("", String::as_str);
         let valid = match &field.kind {
             _ if value.trim().is_empty() => !field.required,
@@ -41,13 +48,27 @@ pub(super) fn validate(fields: &[Field], values: &Settings) -> Result<(), String
             _ => true,
         };
         if !valid || value.len() > 64 * 1024 {
-            return Err(format!("Check the value of {}", field.title));
+            return Some((index, format!("Check the value of {}", field.title)));
         }
     }
-    Ok(())
+    None
 }
 
 pub(super) fn field<'a>(
+    descriptor: &'a Field,
+    key: String,
+    values: &'a Settings,
+    editors: &'a Editors,
+) -> Element<'a> {
+    let label = text(&descriptor.title)
+        .size(type_scale::LEAD)
+        .line_height(control::line_height())
+        .wrapping(text::Wrapping::WordOrGlyph);
+    let control = input(descriptor, key, values, editors);
+    column![label, control].width(Fill).spacing(gap::XS).into()
+}
+
+pub(super) fn input<'a>(
     descriptor: &'a Field,
     key: String,
     values: &'a Settings,
@@ -58,7 +79,7 @@ pub(super) fn field<'a>(
         let key = key.clone();
         move |value| Message::Field(key.clone(), value)
     };
-    let control: Element<'a> = match &descriptor.kind {
+    match &descriptor.kind {
         Kind::Checkbox => container(
             Checkbox::new("", value == "true").on_toggle(move |on| change(on.to_string())),
         )
@@ -86,12 +107,7 @@ pub(super) fn field<'a>(
             .secure(descriptor.kind == Kind::Password)
             .on_input(change)
             .into(),
-    };
-    let label = text(&descriptor.title)
-        .size(type_scale::LEAD)
-        .line_height(control::line_height())
-        .wrapping(text::Wrapping::WordOrGlyph);
-    column![label, control].width(Fill).spacing(gap::XS).into()
+    }
 }
 
 fn editor_binding(press: text_editor::KeyPress) -> Option<text_editor::Binding<Message>> {

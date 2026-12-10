@@ -28,12 +28,6 @@ use uikit::iced;
 type Editors = BTreeMap<String, text_editor::Content>;
 type Element<'a> = iced::Element<'a, Message>;
 
-const CMD: &str = if cfg!(target_os = "macos") {
-    "Cmd"
-} else {
-    "Ctrl"
-};
-
 #[derive(Debug, Clone)]
 enum Message {
     Start(mpsc::Sender<Control>, mpsc::Sender<Event>),
@@ -60,6 +54,7 @@ enum Message {
     ThemeSaved(Result<(), String>),
     OpenedPath(Result<(), String>),
     Copy(String),
+    DismissNotice,
     Drag,
     Minimize,
     Resize,
@@ -82,6 +77,7 @@ struct App {
     session: Session,
     editors: Vec<Editors>,
     next_id: u64,
+    refresh: Option<search::Refresh>,
     searching: BTreeSet<String>,
     pending: Option<(u64, String, Invocation)>,
     confirmation: Option<(String, String, Method)>,
@@ -139,6 +135,7 @@ impl App {
             session: Session::default(),
             editors: Vec::new(),
             next_id: 1,
+            refresh: None,
             searching: BTreeSet::new(),
             pending: None,
             confirmation: None,
@@ -199,7 +196,8 @@ impl App {
             Message::Opened(id) if self.window.id == Some(id) => return self.activate(),
             Message::Key(key, modifiers) => return self.key(key, modifiers),
             Message::Query(query) => return self.query(query),
-            Message::Dispatch(generation) => self.dispatch(generation),
+            Message::Dispatch(generation) => return self.debounced(generation),
+            Message::Pick(_) if self.search_stale() => {}
             Message::Pick(row) => {
                 self.select(row, 0);
                 return self.execute(0);
@@ -224,6 +222,7 @@ impl App {
             Message::OpenedPath(Ok(())) => return self.control(Control::Hide),
             Message::OpenedPath(Err(e)) => self.notice = e,
             Message::Copy(text) => return iced::clipboard::write(text),
+            Message::DismissNotice => self.notice.clear(),
             Message::Drag => return self.window.id.map(window::drag).unwrap_or_default(),
             Message::Minimize => {
                 if let Some(id) = self.window.id {

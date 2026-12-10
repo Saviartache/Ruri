@@ -45,7 +45,7 @@ impl Default for Config {
             shortcut: "Alt+Space".into(),
             dark: true,
             keep_window: true,
-            debounce_ms: 24,
+            debounce_ms: 120,
             plugins: BTreeMap::new(),
         }
     }
