@@ -81,10 +81,10 @@ fn tray_icons(out: &Path) -> Result<()> {
     template.save_png(out.join("tray.png"))?;
     outlined.save_png(out.join("tray-contrast.png"))?;
     let target = env::var("CARGO_CFG_TARGET_OS")?;
-    let tray = if target == "macos" {
-        template
-    } else {
+    let tray = if target == "linux" {
         outlined
+    } else {
+        template
     };
     fs::write(out.join("tray.rgba"), tray.take_demultiplied())?;
     Ok(())

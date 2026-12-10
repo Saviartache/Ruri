@@ -2,16 +2,25 @@ use crate::Control;
 use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState, hotkey::HotKey};
 use std::sync::Arc;
 use tokio::sync::mpsc::{Sender, WeakSender};
+#[cfg(not(windows))]
+use tray_icon::{Icon, TrayIcon as Tray};
 use tray_icon::{
-    Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent,
+    MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent,
     menu::{Menu, MenuEvent, MenuItem},
 };
+
+#[cfg(windows)]
+mod taskbar;
+#[cfg(windows)]
+use taskbar::Tray;
+
+const TRAY_PIXELS: &[u8; 64 * 64 * 4] = include_bytes!(concat!(env!("OUT_DIR"), "/tray.rgba"));
 
 /// Main-thread resources. Construct once, after the native event loop starts.
 pub struct Integration {
     manager: Option<GlobalHotKeyManager>,
     active: Option<HotKey>,
-    _tray: Option<TrayIcon>,
+    _tray: Option<Tray>,
     _sender: Sender<Control>,
 }
 
@@ -23,7 +32,7 @@ impl Integration {
         let mut integration = Self {
             manager: None,
             active: None,
-            _tray: match tray() {
+            _tray: match tray(&mut warnings) {
                 Ok(tray) => Some(tray),
                 Err(error) => {
                     warnings.push(format!("Tray unavailable: {error}"));
@@ -134,30 +143,67 @@ fn callbacks(sender: &Sender<Control>) {
     })));
 }
 
-fn tray() -> Result<TrayIcon, Box<dyn std::error::Error>> {
+fn tray(_warnings: &mut Vec<String>) -> Result<Tray, Box<dyn std::error::Error>> {
     let menu = Menu::with_items(&[
         &MenuItem::with_id("show", "Show Ruri", true, None),
         &MenuItem::with_id("settings", "Settings…", true, None),
         &MenuItem::with_id("quit", "Quit Ruri", true, None),
     ])?;
-    let pixels = include_bytes!(concat!(env!("OUT_DIR"), "/tray.rgba"));
-    // macOS draws the template at 18 points. Other platforms choose their own size.
-    let icon = Icon::from_rgba_with_scale(pixels.to_vec(), 64, 64, 64. / 18.)?;
-    let builder = TrayIconBuilder::new();
-    #[cfg(target_os = "macos")]
-    let builder = builder.with_icon_templated(icon);
-    #[cfg(not(target_os = "macos"))]
-    let builder = builder.with_icon(icon);
-    Ok(builder
+    let builder = TrayIconBuilder::new()
         .with_tooltip("Ruri")
         .with_menu_on_left_click(false)
-        .with_menu(Box::new(menu))
-        .build()?)
+        .with_menu(Box::new(menu));
+    #[cfg(windows)]
+    {
+        taskbar::build(builder, _warnings)
+    }
+    #[cfg(not(windows))]
+    {
+        // macOS draws the template at 18 points. Other platforms choose their own size.
+        let icon = Icon::from_rgba_with_scale(TRAY_PIXELS.to_vec(), 64, 64, 64. / 18.)?;
+        #[cfg(target_os = "macos")]
+        let builder = builder.with_icon_templated(icon);
+        #[cfg(not(target_os = "macos"))]
+        let builder = builder.with_icon(icon);
+        Ok(builder.build()?)
+    }
+}
+
+#[cfg(any(windows, test))]
+fn taskbar_pixels(mask: &[u8], light: bool) -> Vec<u8> {
+    let mut pixels = mask.to_vec();
+    if !light {
+        for pixel in pixels.as_chunks_mut::<4>().0 {
+            if pixel[3] != 0 {
+                pixel[..3].fill(255);
+            }
+        }
+    }
+    pixels
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn windows_tray_tracks_the_taskbar_without_changing_the_silhouette() {
+        let png = include_bytes!(concat!(env!("OUT_DIR"), "/tray.png"));
+        let mask = tiny_skia::Pixmap::decode_png(png)
+            .unwrap()
+            .take_demultiplied();
+        for (light, ink) in [(false, 255), (true, 0)] {
+            let pixels = taskbar_pixels(&mask, light);
+            assert_eq!(pixels.len(), mask.len());
+            let actual = pixels.as_chunks::<4>().0;
+            for (p, src) in actual.iter().zip(mask.as_chunks::<4>().0) {
+                assert_eq!(p[3], src[3]);
+                if src[3] != 0 {
+                    assert_eq!(p[..3], [ink; 3]);
+                }
+            }
+        }
+    }
 
     #[test]
     fn shortcut_does_not_repeat_or_steal_plain_keys() {

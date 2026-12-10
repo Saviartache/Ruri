@@ -66,10 +66,10 @@ fn tray_preserves_the_eye_and_adds_contrast_only_around_the_template() {
         edge |= mask.alpha() == 0 && pixel.red() > 180;
     }
     assert!(edge);
-    let active = if cfg!(target_os = "macos") {
-        template
-    } else {
+    let active = if cfg!(target_os = "linux") {
         outlined
+    } else {
+        template
     };
     let tray = include_bytes!(concat!(env!("OUT_DIR"), "/tray.rgba"));
     assert_eq!(active.take_demultiplied().as_slice(), tray);
