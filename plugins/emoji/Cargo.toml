@@ -10,3 +10,4 @@ crate-type = ["rlib", "cdylib"]
 [dependencies]
 ruri-plugin-sdk.workspace = true
 emojis = "0.9.1"
+emoji-names = { version = "0.1.2", default-features = false, features = ["ru"] }

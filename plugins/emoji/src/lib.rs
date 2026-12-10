@@ -2,38 +2,40 @@ use emojis::SkinTone;
 use ruri_plugin_sdk::*;
 use std::sync::RwLock;
 
+mod names;
+
 #[derive(Default)]
 struct Picker(RwLock<Settings>);
 
-const SYMBOLS: &[(&str, &str)] = &[
-    ("→", "right arrow"),
-    ("←", "left arrow"),
-    ("↑", "up arrow"),
-    ("↓", "down arrow"),
-    ("↔", "double arrow"),
-    ("⇒", "implies"),
-    ("±", "plus minus"),
-    ("×", "multiply"),
-    ("÷", "divide"),
-    ("≈", "approximately"),
-    ("≠", "not equal"),
-    ("≤", "less equal"),
-    ("≥", "greater equal"),
-    ("∞", "infinity"),
-    ("π", "pi"),
-    ("√", "root"),
-    ("°", "degree"),
-    ("₽", "ruble"),
-    ("€", "euro"),
-    ("£", "pound"),
-    ("—", "em dash"),
-    ("–", "en dash"),
-    ("…", "ellipsis"),
-    ("•", "bullet"),
-    ("«", "left quote"),
-    ("»", "right quote"),
-    ("✓", "check mark"),
-    ("№", "number"),
+const SYMBOLS: &[(&str, &str, &str)] = &[
+    ("→", "right arrow", "стрелка вправо"),
+    ("←", "left arrow", "стрелка влево"),
+    ("↑", "up arrow", "стрелка вверх"),
+    ("↓", "down arrow", "стрелка вниз"),
+    ("↔", "double arrow", "двусторонняя стрелка"),
+    ("⇒", "implies", "следует"),
+    ("±", "plus minus", "плюс-минус"),
+    ("×", "multiply", "умножение"),
+    ("÷", "divide", "деление"),
+    ("≈", "approximately", "приблизительно равно"),
+    ("≠", "not equal", "не равно"),
+    ("≤", "less equal", "меньше или равно"),
+    ("≥", "greater equal", "больше или равно"),
+    ("∞", "infinity", "бесконечность"),
+    ("π", "pi", "пи"),
+    ("√", "root", "корень"),
+    ("°", "degree", "градус"),
+    ("₽", "ruble", "рубль"),
+    ("€", "euro", "евро"),
+    ("£", "pound", "фунт"),
+    ("—", "em dash", "длинное тире"),
+    ("–", "en dash", "короткое тире"),
+    ("…", "ellipsis", "многоточие"),
+    ("•", "bullet", "маркер списка"),
+    ("«", "left quote", "левая кавычка"),
+    ("»", "right quote", "правая кавычка"),
+    ("✓", "check mark", "галочка"),
+    ("№", "number", "номер"),
 ];
 
 fn items(search: &Search, settings: &Settings) -> Vec<SearchResult> {
@@ -55,21 +57,34 @@ fn items(search: &Search, settings: &Settings) -> Vec<SearchResult> {
         .and_then(|(g, n)| Some((g.parse::<usize>().ok()?, n.parse::<usize>().ok()?)))
         .unwrap_or_default();
     let matches = |s: &str| s.contains(&query);
+    let names = names::catalogue(language());
     let emojis = emojis::iter()
-        .filter(|e| category == 0 || category == e.group() as usize + 1)
-        .filter(|e| matches(e.name()) || matches(e.as_str()) || e.shortcodes().any(matches))
-        .map(|e| (e.with_skin_tone(tone).unwrap_or(e).as_str(), e.name()));
+        .zip(names)
+        .filter(|(e, _)| category == 0 || category == e.group() as usize + 1)
+        .filter(|(e, name)| {
+            matches(&name.folded)
+                || matches(e.name())
+                || matches(e.as_str())
+                || e.shortcodes().any(matches)
+        })
+        .map(|(e, name)| (e.with_skin_tone(tone).unwrap_or(e).as_str(), name.label));
     let symbols = SYMBOLS
         .iter()
         .copied()
-        .filter(|(s, name)| (category == 0 || category == 10) && (matches(s) || matches(name)));
+        .filter(|(s, en, ru)| {
+            (category == 0 || category == 10) && (matches(s) || matches(en) || matches(ru))
+        })
+        .map(|(s, en, ru)| (s, tr(en, ru)));
     let mut found = emojis.chain(symbols).skip(offset).peekable();
     let mut results = Vec::new();
     for i in 0..search.limit.min(50) {
         let Some((symbol, name)) = found.next() else {
             break;
         };
-        let mut actions = vec![Action::new("paste", "Paste"), Action::new("copy", "Copy")];
+        let mut actions = vec![
+            Action::new("paste", tr("Paste", "Вставить")),
+            Action::new("copy", tr("Copy", "Копировать")),
+        ];
         if copy {
             actions.reverse();
         }
@@ -97,7 +112,8 @@ impl Plugin for Picker {
         *self
             .0
             .write()
-            .map_err(|_| RpcError::new("Picker unavailable"))? = settings;
+            .map_err(|_| RpcError::new(tr("Picker unavailable", "Панель эмодзи недоступна")))? =
+            settings;
         Ok(())
     }
 
@@ -106,7 +122,7 @@ impl Plugin for Picker {
             let settings = self
                 .0
                 .read()
-                .map_err(|_| RpcError::new("Picker unavailable"))?;
+                .map_err(|_| RpcError::new(tr("Picker unavailable", "Панель эмодзи недоступна")))?;
             items(&search, &settings)
         };
         out.send(results).await?;
@@ -115,16 +131,16 @@ impl Plugin for Picker {
 
     async fn invoke(&self, method: Method) -> Result<Outcome, RpcError> {
         let Method::ActionExecute(call) = method else {
-            return Err(RpcError::new("Select a symbol"));
+            return Err(RpcError::new(tr("Select a symbol", "Выберите символ")));
         };
         let symbol = call.result_id.unwrap_or_default();
-        if emojis::get(&symbol).is_none() && !SYMBOLS.iter().any(|(s, _)| *s == symbol) {
-            return Err(RpcError::new("Unknown symbol"));
+        if emojis::get(&symbol).is_none() && !SYMBOLS.iter().any(|(s, ..)| *s == symbol) {
+            return Err(RpcError::new(tr("Unknown symbol", "Неизвестный символ")));
         }
         Ok(Outcome::HostOperation(match call.action_id.as_str() {
             "copy" => HostOperation::Copy(symbol),
             "paste" => HostOperation::Paste(symbol),
-            _ => return Err(RpcError::new("Unknown action")),
+            _ => return Err(RpcError::new(tr("Unknown action", "Неизвестное действие"))),
         }))
     }
 
