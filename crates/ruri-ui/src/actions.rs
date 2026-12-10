@@ -9,6 +9,13 @@ fn shift(index: usize, delta: isize, len: usize) -> usize {
 }
 
 impl App {
+    pub(super) fn plugin_name<'a>(&'a self, id: &'a str) -> &'a str {
+        self.plugins
+            .iter()
+            .find(|p| p.manifest.id == id)
+            .map_or(id, |p| &p.manifest.name)
+    }
+
     pub(super) fn actions(&self) -> &[Action] {
         if self.search_stale() {
             return &[];
@@ -116,8 +123,8 @@ impl App {
             match hit.command {
                 Some(Mode::Search) => {
                     let scope = Scope {
+                        title: format!("{} Search…", self.plugin_name(&plugin)),
                         plugin,
-                        title: hit.item.title.clone(),
                         command: (!call.action_id.is_empty()).then_some(call.action_id),
                     };
                     self.cancel();

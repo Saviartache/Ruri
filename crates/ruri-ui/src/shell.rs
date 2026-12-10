@@ -96,6 +96,7 @@ impl App {
     pub(super) fn subscription(&self) -> Subscription<Message> {
         Subscription::batch([
             Subscription::run(external),
+            self.scope_navigation(),
             if self.window.visible && self.confirmation.is_none() {
                 self.notice.expiry()
             } else {
@@ -111,6 +112,34 @@ impl App {
                 _ => None,
             }),
         ])
+    }
+
+    fn empty_plugin_search(&self) -> bool {
+        self.window.visible
+            && self.in_search()
+            && self.menu.is_none()
+            && self.confirmation.is_none()
+            && self.session.search.scope.is_some()
+            && self.session.search.query.is_empty()
+    }
+
+    pub(super) fn scope_navigation(&self) -> Subscription<Message> {
+        // Subscribe before the keystroke. The input also emits Query("") when
+        // deleting the final character, which must keep the plugin open.
+        if !self.empty_plugin_search() {
+            return Subscription::none();
+        }
+        event::listen_with(|event, status, _| match event {
+            iced::Event::Keyboard(keyboard::Event::KeyPressed {
+                key: key @ Key::Named(Named::Backspace),
+                modifiers,
+                repeat: false,
+                ..
+            }) if status == event::Status::Captured && modifiers.is_empty() => {
+                Some(Message::Key(key, modifiers))
+            }
+            _ => None,
+        })
     }
 
     pub(super) fn control(&mut self, command: Control) -> Task<Message> {
@@ -270,7 +299,9 @@ impl App {
     }
 
     pub(super) fn key(&mut self, key: Key, mods: Modifiers) -> Task<Message> {
-        if key == Key::Named(Named::Escape) {
+        if key == Key::Named(Named::Escape)
+            || (key == Key::Named(Named::Backspace) && self.empty_plugin_search())
+        {
             return self.back();
         }
         let form = self.preferences.is_none()

@@ -1,6 +1,8 @@
 use super::*;
 use ruri_protocol::{Batch, Lifecycle, Manifest, VERSION};
 
+mod navigation;
+
 fn app(ids: &[&str]) -> App {
     let plugins = ids
         .iter()

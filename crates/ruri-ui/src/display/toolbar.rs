@@ -24,10 +24,11 @@ impl App {
             Some("Settings")
         } else if self.menu.is_some() {
             Some("Actions")
-        } else if let Some(page) = self.session.pages.last() {
-            Some(pages::title(&page.view))
         } else {
-            self.session.search.scope.as_ref().map(|s| s.title.as_str())
+            self.session
+                .pages
+                .last()
+                .map(|page| pages::title(&page.view))
         }
     }
 
@@ -40,32 +41,28 @@ impl App {
             .align_y(Center)
             .width(Fill);
         let section = self.section();
-        let searching = self.in_search() && self.menu.is_none();
+        let search = &self.session.search;
         if let Some(name) = section {
             let label = text(name)
                 .size(type_scale::TITLE)
                 .wrapping(text::Wrapping::None);
-            let title = container(label).max_height(CONTROL_HEIGHT).clip(true);
-            bar = if searching {
-                bar.push(title.max_width(124))
-            } else {
-                bar.push(self.status_line(title.width(Fill).center_y(CONTROL_HEIGHT)))
-            };
-        }
-        if searching {
-            let search = &self.session.search;
-            let prompt = if search.scope.is_some() {
-                "Search…"
-            } else {
-                "Search apps, files and commands…"
-            };
+            let title = container(label)
+                .width(Fill)
+                .center_y(CONTROL_HEIGHT)
+                .clip(true);
+            bar = bar.push(self.status_line(title));
+        } else {
+            let prompt = search
+                .scope
+                .as_ref()
+                .map_or("Search apps, files and commands…", |s| s.title.as_str());
             let input = TextInput::new(prompt, &search.query)
                 .id("query")
                 .size(type_scale::TITLE)
                 .on_input(Message::Query);
             bar = bar.push(self.status_line(input));
         }
-        if section.is_some() {
+        if section.is_some() || search.scope.is_some() {
             bar = bar.push(Button::icon(glyph::ARROW_LEFT).on_press(Message::Back));
         }
         if self.preferences.is_some() {

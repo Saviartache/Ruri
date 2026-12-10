@@ -196,6 +196,7 @@ impl App {
             },
             Message::Opened(id) if self.window.id == Some(id) => return self.activate(),
             Message::Key(key, modifiers) => return self.key(key, modifiers),
+            Message::Query(query) if query.is_empty() && self.session.search.query.is_empty() => {}
             Message::Query(query) => return self.query(query),
             Message::Dispatch(generation) => return self.debounced(generation),
             Message::Pick(_) if self.search_stale() => {}

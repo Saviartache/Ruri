@@ -63,19 +63,15 @@ impl App {
         if search.results.is_empty() {
             return self.empty_search();
         }
-        let label = if self.showing_quick_access() {
-            "Quick access"
+        let (label, spacing) = if self.showing_quick_access() {
+            ("Quick access", gap::XS)
         } else {
-            "Results"
+            ("Results", 0.0)
         };
         let heading = container(Badge::new(label)).padding([gap::XS, gap::LG]);
-        let mut list = column![].width(Fill);
+        let mut list = column![].width(Fill).spacing(spacing);
         for (i, hit) in search.results.iter().enumerate() {
-            let source = self
-                .plugins
-                .iter()
-                .find(|p| p.manifest.id == hit.plugin)
-                .map_or(hit.plugin.as_str(), |p| &p.manifest.name);
+            let source = self.plugin_name(&hit.plugin);
             list = list.push(item(&hit.item, i, i == search.selected, source));
         }
         let rows = scrollable(list.padding(scrollbar::symmetric([gap::XS, gap::LG])))
