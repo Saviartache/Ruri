@@ -54,6 +54,11 @@ fn outlook_zone_uses_the_exported_zone_instead_of_local_time() {
     let text = "BEGIN:VCALENDAR\nBEGIN:VEVENT\nDTSTART;TZID=\"Ekaterinburg Standard Time\":20261210T170000\nEND:VEVENT\nEND:VCALENDAR";
     let events = ics::parse(text, &TimeZone::UTC).unwrap();
     assert_eq!(events[0].start.to_string(), "2026-12-10T12:00:00Z");
+    let fallback = match ruri_plugin_sdk::language() {
+        ruri_plugin_sdk::Language::En => "Untitled event",
+        ruri_plugin_sdk::Language::Ru => "Событие без названия",
+    };
+    assert_eq!(events[0].name, fallback);
 }
 
 #[test]

@@ -1,5 +1,5 @@
 use crate::geometry::Rect;
-use ruri_plugin_sdk::RpcError;
+use ruri_plugin_sdk::{RpcError, tr};
 use std::ptr::{null, null_mut};
 use windows_sys::Win32::Foundation::{HWND, RECT};
 use windows_sys::Win32::Graphics::Gdi::*;
@@ -57,7 +57,10 @@ impl Display {
         // The callback cannot outlive this synchronous enumeration.
         let param = (&mut ids as *mut Vec<HMONITOR>) as isize;
         if unsafe { EnumDisplayMonitors(null_mut(), null(), Some(collect), param) } == 0 {
-            return Err(RpcError::new("Cannot list Windows displays"));
+            return Err(RpcError::new(tr(
+                "Cannot list Windows displays",
+                "Не удалось получить список мониторов Windows",
+            )));
         }
         let mut displays: Vec<_> = ids
             .into_iter()
@@ -69,10 +72,12 @@ impl Display {
 
     pub fn index(displays: &[Self], hwnd: HWND) -> Result<usize, RpcError> {
         let id = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) };
-        displays
-            .iter()
-            .position(|d| d.id == id)
-            .ok_or_else(|| RpcError::new("Display no longer available"))
+        displays.iter().position(|d| d.id == id).ok_or_else(|| {
+            RpcError::new(tr(
+                "Display no longer available",
+                "Монитор больше недоступен",
+            ))
+        })
     }
 }
 

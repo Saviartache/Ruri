@@ -1,5 +1,6 @@
-use super::{Files, Output, RpcError, Search, SearchResult, State, index_error};
+use super::{Files, Output, RpcError, Search, SearchResult, State, index_error, not_ready};
 use crate::query::{self, Hit};
+use ruri_plugin_sdk::tr;
 use std::time::Duration;
 use tokio::time::{Instant, timeout_at};
 
@@ -26,7 +27,7 @@ impl Files {
             let cancel = output.clone();
             let (mut results, pending) = self
                 .blocking(move |slot| {
-                    let state = slot.as_mut().ok_or_else(|| RpcError::new("Not ready"))?;
+                    let state = slot.as_mut().ok_or_else(not_ready)?;
                     let ready = state.worker.updates.borrow_and_update().ready;
                     let hits = state.search(&request, cancel)?;
                     let pending = (!ready && hits.apps.is_empty() && hits.files.is_empty())
@@ -40,7 +41,7 @@ impl Files {
             if output.cancelled() || Instant::now() >= deadline {
                 results
                     .warning
-                    .get_or_insert("File indexing is in progress");
+                    .get_or_insert(tr("File indexing is in progress", "Идёт индексация файлов"));
                 return Ok(results);
             }
             // Never hold the state lock while waiting for the initial catalogue or scan.

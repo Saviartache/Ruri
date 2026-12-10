@@ -1,8 +1,8 @@
 #![cfg(unix)]
 
 use ruri_plugin_sdk::{
-    HostOperation, Invocation, Method, Outcome, Request, Response, Search, SearchResult, Settings,
-    VERSION, read_frame, write_frame,
+    HostOperation, Invocation, LANGUAGE_ENV, Language, Method, Outcome, Request, Response, Search,
+    SearchResult, Settings, VERSION, View, language, read_frame, write_frame,
 };
 use std::fs;
 use std::os::unix::fs::DirBuilderExt;
@@ -104,6 +104,7 @@ async fn scenario() {
     #[cfg(target_os = "macos")]
     fs::create_dir_all(home.0.join("Applications/Utilities")).unwrap();
     let mut child = Command::new(env!("CARGO_BIN_EXE_ruri-files"))
+        .env(LANGUAGE_ENV, language().code())
         .env("HOME", &home.0)
         .env("XDG_CONFIG_HOME", home.0.join("config"))
         .env("XDG_CACHE_HOME", home.0.join("cache"))
@@ -138,6 +139,24 @@ async fn scenario() {
     let file = root.join("Отчёт.pdf");
     fs::write(&file, "").unwrap();
     let results = session.await_count("чёт ext:pdf", 1).await;
+    let (open, properties, path) = match language() {
+        Language::En => ("Open", "Properties", "Path"),
+        Language::Ru => ("Открыть", "Свойства", "Путь"),
+    };
+    assert_eq!(results[0].actions[0].title, open);
+    assert_eq!(results[0].title, "Отчёт.pdf");
+    let (details, _) = session
+        .call(Method::ActionExecute(Invocation {
+            action_id: "properties".into(),
+            result_id: Some(results[0].id.clone()),
+            ..Invocation::default()
+        }))
+        .await;
+    let Outcome::PushView(View::Detail { title, fields, .. }) = details else {
+        panic!("Expected file properties");
+    };
+    assert_eq!(title, properties);
+    assert_eq!(fields[0].0, path);
     let (result, _) = session
         .call(Method::ActionExecute(Invocation {
             action_id: "open".into(),

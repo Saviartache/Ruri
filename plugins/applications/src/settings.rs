@@ -1,4 +1,4 @@
-use ruri_plugin_sdk::{RpcError, Settings};
+use ruri_plugin_sdk::{RpcError, Settings, tr};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -25,7 +25,12 @@ fn pair(line: &str) -> Result<(&str, &str), RpcError> {
     line.split_once('=')
         .map(|(key, value)| (key.trim(), value.trim()))
         .filter(|(k, v)| !k.is_empty() && !v.is_empty())
-        .ok_or_else(|| RpcError::new("Use one name = value per line"))
+        .ok_or_else(|| {
+            RpcError::new(tr(
+                "Use one name = value per line",
+                "Укажите по одной паре «имя = значение» в строке",
+            ))
+        })
 }
 
 fn local(path: &Path) -> bool {
@@ -62,9 +67,10 @@ fn executable(value: &str, rules: &[String]) -> Result<PathBuf, RpcError> {
     {
         return Ok(path.to_owned());
     }
-    Err(RpcError::new(
+    Err(RpcError::new(tr(
         "Choose an existing local .exe outside excluded folders",
-    ))
+        "Выберите существующий локальный файл .exe вне исключённых папок",
+    )))
 }
 
 impl Options {
@@ -77,7 +83,10 @@ impl Options {
         for line in lines(settings, "roots") {
             let path = Path::new(line);
             if !local(path) || !ruri_app_catalog::valid_path(path, true) {
-                return Err(RpcError::new("Choose an existing absolute local folder"));
+                return Err(RpcError::new(tr(
+                    "Choose an existing absolute local folder",
+                    "Укажите полный путь к существующей локальной папке",
+                )));
             }
             if !roots.iter().any(|p| p == path) {
                 roots.push(path.to_owned());
@@ -93,7 +102,10 @@ impl Options {
                 .insert(alias.to_lowercase(), app.to_owned())
                 .is_some()
             {
-                return Err(RpcError::new("Duplicate application alias"));
+                return Err(RpcError::new(tr(
+                    "Duplicate application alias",
+                    "Псевдоним приложения уже используется",
+                )));
             }
         }
         let shortcuts = lines(settings, "hotkeys")
@@ -114,7 +126,10 @@ impl Options {
                     .iter()
                     .any(|blocked| name.eq_ignore_ascii_case(blocked))
                 {
-                    return Err(RpcError::new("Auto Quit cannot close the desktop or Ruri"));
+                    return Err(RpcError::new(tr(
+                        "Auto Quit cannot close the desktop or Ruri",
+                        "Автозакрытие недоступно для рабочего стола и Ruri",
+                    )));
                 }
                 if !executables
                     .iter()
@@ -124,7 +139,10 @@ impl Options {
                 }
             }
             if executables.is_empty() {
-                return Err(RpcError::new("Choose at least one .exe for Auto Quit"));
+                return Err(RpcError::new(tr(
+                    "Choose at least one .exe for Auto Quit",
+                    "Выберите хотя бы один файл .exe для автозакрытия",
+                )));
             }
             settings
                 .get("minutes")
@@ -132,7 +150,12 @@ impl Options {
                 .parse::<u64>()
                 .ok()
                 .filter(|v| matches!(v, 5 | 10 | 15 | 30 | 60 | 120))
-                .ok_or_else(|| RpcError::new("Invalid Auto Quit delay"))?
+                .ok_or_else(|| {
+                    RpcError::new(tr(
+                        "Invalid Auto Quit delay",
+                        "Неверная задержка автозакрытия",
+                    ))
+                })?
         } else {
             0
         };
@@ -142,9 +165,10 @@ impl Options {
             || shortcuts.len() > 64
             || executables.len() > 64
         {
-            return Err(RpcError::new(
+            return Err(RpcError::new(tr(
                 "Too many application folders, aliases or rules",
-            ));
+                "Слишком много папок приложений, псевдонимов или правил",
+            )));
         }
         Ok(Self {
             roots,

@@ -1,6 +1,6 @@
 use crate::history::Options;
 use crate::recording::Recording;
-use ruri_plugin_sdk::RpcError;
+use ruri_plugin_sdk::{RpcError, tr};
 use std::ptr::{null, null_mut};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread::{self, JoinHandle};
@@ -25,10 +25,18 @@ impl Listener {
         let worker = thread::Builder::new()
             .name("clipboard-events".into())
             .spawn(move || listen(ready, &options, &data))
-            .map_err(|_| RpcError::new("Cannot start clipboard listener"))?;
-        let thread_id = rx
-            .recv_timeout(Duration::from_secs(2))
-            .map_err(|_| RpcError::new("Cannot register clipboard listener"))?;
+            .map_err(|_| {
+                RpcError::new(tr(
+                    "Cannot start clipboard listener",
+                    "Не удалось запустить отслеживание буфера обмена",
+                ))
+            })?;
+        let thread_id = rx.recv_timeout(Duration::from_secs(2)).map_err(|_| {
+            RpcError::new(tr(
+                "Cannot register clipboard listener",
+                "Не удалось подписаться на изменения буфера обмена",
+            ))
+        })?;
         Ok(Self {
             thread_id,
             worker: Some(worker),

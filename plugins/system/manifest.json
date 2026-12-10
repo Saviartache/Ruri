@@ -1,7 +1,35 @@
 {
   "id": "ruri.system",
   "name": "System Actions",
-  "description": "Windows session, media, disks and virtual desktops",
+  "description": "Session, media, disks and virtual desktops",
+  "ru": {
+    "System Actions": "Системные действия",
+    "Session, media, disks and virtual desktops": "Управление сеансом, воспроизведением, дисками и виртуальными рабочими столами",
+    "Windows Clipboard · Win+V": "Буфер обмена Windows · Win+V",
+    "View copied images and text in Windows clipboard history": "Просмотр скопированных изображений и текста в журнале буфера обмена Windows",
+    "Snap Layouts · Win+Z": "Макеты привязки окон · Win+Z",
+    "Choose a layout for the active window in Windows 11": "Выбрать макет для активного окна в Windows 11",
+    "Manage Notifications": "Управление уведомлениями",
+    "Open the notification center or notification settings": "Открыть центр уведомлений или параметры уведомлений",
+    "Eject All Removable Disks": "Извлечь все съёмные диски",
+    "Skip busy or inaccessible drives": "Пропустить занятые и недоступные диски",
+    "Empty Recycle Bin": "Очистить корзину",
+    "Minimize All Except Active Window": "Свернуть все окна, кроме активного",
+    "Lock Screen": "Заблокировать экран",
+    "Log Out": "Выйти из системы",
+    "Next Track": "Следующая композиция",
+    "Open Recycle Bin": "Открыть корзину",
+    "Play / Pause": "Воспроизведение / пауза",
+    "Previous Track": "Предыдущая композиция",
+    "Toggle Mute": "Включить или отключить звук",
+    "Volume Down": "Уменьшить громкость",
+    "Volume Up": "Увеличить громкость",
+    "Task View": "Представление задач",
+    "Move windows between virtual desktops": "Перемещать окна между виртуальными рабочими столами",
+    "Switch to Next Virtual Desktop": "Перейти на следующий виртуальный рабочий стол",
+    "Switch to Previous Virtual Desktop": "Перейти на предыдущий виртуальный рабочий стол",
+    "Open System Settings": "Открыть параметры системы"
+  },
   "version": "0.1.0",
   "protocol_version": 1,
   "entrypoint": { "windows": "ruri-system.dll" },
@@ -10,7 +38,7 @@
   "commands": [
     { "id": "clipboard", "title": "Windows Clipboard · Win+V", "description": "View copied images and text in Windows clipboard history", "mode": "action" },
     { "id": "snap_layouts", "title": "Snap Layouts · Win+Z", "description": "Choose a layout for the active window in Windows 11", "mode": "action" },
-    { "id": "notifications", "title": "Open Notification Center", "description": "Review or clear notifications in Windows 11", "mode": "action" },
+    { "id": "notifications", "title": "Manage Notifications", "description": "Open the notification center or notification settings", "mode": "action" },
     { "id": "eject", "title": "Eject All Removable Disks", "description": "Skip busy or inaccessible drives", "mode": "action" },
     { "id": "empty", "title": "Empty Recycle Bin", "mode": "action" },
     { "id": "hide_others", "title": "Minimize All Except Active Window", "mode": "action" },
@@ -26,6 +54,6 @@
     { "id": "task_view", "title": "Task View", "description": "Move windows between virtual desktops", "mode": "action" },
     { "id": "next_desktop", "title": "Switch to Next Virtual Desktop", "mode": "action" },
     { "id": "previous_desktop", "title": "Switch to Previous Virtual Desktop", "mode": "action" },
-    { "id": "settings", "title": "Open Windows Settings", "mode": "action" }
+    { "id": "settings", "title": "Open System Settings", "mode": "action" }
   ]
 }

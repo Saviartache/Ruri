@@ -2,6 +2,7 @@ use crate::applications::{self, Applications};
 use crate::index::Index;
 use crate::policy::Policy;
 use notify::{Config, Event, RecommendedWatcher, RecursiveMode, Watcher};
+use ruri_plugin_sdk::tr;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -98,13 +99,25 @@ impl Worker {
         if self.signals.failed.load(Ordering::Relaxed)
             || self.thread.as_ref().is_some_and(JoinHandle::is_finished)
         {
-            Some("File index update failed. Check disk space and rebuild the index.")
+            Some(tr(
+                "File index update failed. Check disk space and rebuild the index.",
+                "Не удалось обновить индекс файлов. Проверьте свободное место и перестройте индекс.",
+            ))
         } else if self.signals.watching_failed.load(Ordering::Relaxed) {
-            Some("Some folders cannot be watched. Use Rebuild File Index to refresh.")
+            Some(tr(
+                "Some folders cannot be watched. Use Rebuild File Index to refresh.",
+                "Не все папки отслеживаются. Выберите «Перестроить индекс файлов».",
+            ))
         } else if self.signals.recovery.load(Ordering::Acquire) {
-            Some("File changes were missed. Index reconciliation is pending.")
+            Some(tr(
+                "File changes were missed. Index reconciliation is pending.",
+                "Часть изменений пропущена. Запланирована сверка индекса.",
+            ))
         } else if self.signals.skipped.load(Ordering::Relaxed) {
-            Some("Some files could not be indexed. Check folder permissions.")
+            Some(tr(
+                "Some files could not be indexed. Check folder permissions.",
+                "Не удалось проиндексировать некоторые файлы. Проверьте права доступа к папкам.",
+            ))
         } else {
             None
         }
@@ -119,7 +132,13 @@ impl Drop for Worker {
         if let Some(thread) = self.thread.take()
             && thread.join().is_err()
         {
-            eprintln!("Index worker terminated unexpectedly");
+            eprintln!(
+                "{}",
+                tr(
+                    "Index worker terminated unexpectedly",
+                    "Процесс индексации неожиданно завершился"
+                )
+            );
         }
     }
 }

@@ -1,5 +1,5 @@
 use crate::Options;
-use ruri_plugin_sdk::RpcError;
+use ruri_plugin_sdk::{RpcError, tr};
 use std::path::PathBuf;
 use std::ptr::null_mut;
 use std::sync::mpsc::sync_channel;
@@ -44,10 +44,18 @@ impl Service {
                 }
                 drop(resources);
             })
-            .map_err(|_| RpcError::new("Cannot start application shortcuts"))?;
-        let id = rx
-            .recv()
-            .map_err(|_| RpcError::new("Shortcut worker failed"))??;
+            .map_err(|_| {
+                RpcError::new(tr(
+                    "Cannot start application shortcuts",
+                    "Не удалось включить сочетания клавиш для запуска приложений",
+                ))
+            })?;
+        let id = rx.recv().map_err(|_| {
+            RpcError::new(tr(
+                "Shortcut worker failed",
+                "Ошибка обработчика сочетаний клавиш",
+            ))
+        })??;
         Ok(Some(Self {
             thread: Some(thread),
             id,
@@ -59,7 +67,13 @@ impl Drop for Service {
     fn drop(&mut self) {
         // SAFETY: only the dedicated local worker receives WM_QUIT.
         if unsafe { PostThreadMessageW(self.id, WM_QUIT, 0, 0) } == 0 {
-            eprintln!("Cannot signal application worker");
+            eprintln!(
+                "{}",
+                tr(
+                    "Cannot signal application worker",
+                    "Не удалось отправить сигнал обработчику приложений"
+                )
+            );
             return;
         }
         if self
@@ -67,7 +81,10 @@ impl Drop for Service {
             .take()
             .is_some_and(|thread| thread.join().is_err())
         {
-            eprintln!("Application worker failed");
+            eprintln!(
+                "{}",
+                tr("Application worker failed", "Ошибка обработчика приложений")
+            );
         }
     }
 }
@@ -87,7 +104,10 @@ impl Resources {
             PeekMessageW(&mut MSG::default(), null_mut(), 0, 0, PM_NOREMOVE);
             for (key, _) in keys {
                 let (mods, vk) = parse(key).ok_or_else(|| {
-                    RpcError::new("Use Ctrl, Shift, Alt or Win with one letter or digit")
+                    RpcError::new(tr(
+                        "Use Ctrl, Shift, Alt or Win with one letter or digit",
+                        "Используйте Ctrl, Shift, Alt или Win с одной латинской буквой или цифрой",
+                    ))
                 })?;
                 if RegisterHotKey(
                     null_mut(),
@@ -96,7 +116,10 @@ impl Resources {
                     vk,
                 ) == 0
                 {
-                    return Err(RpcError::new("Application shortcut is already in use"));
+                    return Err(RpcError::new(tr(
+                        "Application shortcut is already in use",
+                        "Сочетание клавиш для запуска приложения уже занято",
+                    )));
                 }
                 resources.registered += 1;
             }
@@ -112,7 +135,10 @@ impl Resources {
                 );
                 resources.timer = SetTimer(null_mut(), 0, 15_000, None);
                 if resources.hook.is_null() || resources.timer == 0 {
-                    return Err(RpcError::new("Auto Quit could not track active windows"));
+                    return Err(RpcError::new(tr(
+                        "Auto Quit could not track active windows",
+                        "Не удалось отследить активные окна для автозакрытия",
+                    )));
                 }
             }
         }

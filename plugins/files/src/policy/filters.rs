@@ -1,5 +1,6 @@
 use super::Policy;
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
+use ruri_plugin_sdk::tr;
 use std::fs::File;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
@@ -13,7 +14,10 @@ pub(crate) fn ignore_file(path: &Path) -> bool {
 
 pub(super) fn patterns(rules: &[String]) -> Result<Gitignore, &'static str> {
     let mut builder = GitignoreBuilder::new("");
-    let error = "Invalid file exclusion pattern";
+    let error = tr(
+        "Invalid file exclusion pattern",
+        "Неверный шаблон исключения файлов",
+    );
     builder.case_insensitive(true).map_err(|_| error)?;
     for pattern in rules {
         builder.add_line(None, pattern).map_err(|_| error)?;

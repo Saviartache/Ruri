@@ -1,6 +1,6 @@
 use crate::history::{History, Options};
 use ruri_plugin_sdk::{
-    HostOperation, Method, Outcome, RpcError, Search, SearchResult, Value, View,
+    HostOperation, Method, Outcome, RpcError, Search, SearchResult, Value, View, tr,
 };
 use ruri_storage::PrivateFile;
 use std::sync::Arc;
@@ -16,11 +16,14 @@ fn now() -> Result<u64, RpcError> {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|t| t.as_secs())
-        .map_err(|_| RpcError::new("Check the Windows clock"))
+        .map_err(|_| RpcError::new(tr("Check the system clock", "Проверьте системное время")))
 }
 
 fn storage_error() -> RpcError {
-    RpcError::new("Cannot access encrypted clipboard history")
+    RpcError::new(tr(
+        "Cannot access private clipboard history",
+        "Нет доступа к личной истории буфера обмена",
+    ))
 }
 
 impl Recording {
@@ -73,9 +76,10 @@ impl Recording {
 
     fn enabled(&self) -> Result<(), RpcError> {
         if !self.options.record {
-            return Err(RpcError::new(
+            return Err(RpcError::new(tr(
                 "Enable recording in Settings → Plugins → Clipboard History",
-            ));
+                "Включите запись в разделе «Настройки → Плагины → История буфера обмена»",
+            )));
         }
         Ok(())
     }
@@ -89,36 +93,56 @@ impl Recording {
 
     pub fn invoke(&mut self, method: Method) -> Result<Outcome, RpcError> {
         let (Method::CommandExecute(call) | Method::ActionExecute(call)) = method else {
-            return Err(RpcError::new("Unsupported clipboard operation"));
+            return Err(RpcError::new(tr(
+                "Unsupported clipboard operation",
+                "Эта операция с буфером обмена не поддерживается",
+            )));
         };
         let id = call.result_id.as_deref().unwrap_or_default();
         if call.action_id == "clear" {
             return Ok(Outcome::RequestConfirmation {
-                message: "Delete all clipboard history saved by Ruri?".into(),
+                message: tr(
+                    "Delete all clipboard history saved by Ruri?",
+                    "Удалить всю историю буфера обмена, сохранённую в Ruri?",
+                )
+                .into(),
                 action_id: "erase".into(),
             });
         }
         if call.action_id == "erase" {
             self.history.clear();
             self.save()?;
-            return Ok(Outcome::RefreshSearch("Clipboard history cleared".into()));
+            return Ok(Outcome::RefreshSearch(
+                tr("Clipboard history cleared", "История буфера обмена очищена").into(),
+            ));
         }
         self.enabled()?;
         match call.action_id.as_str() {
             "next" => self.history.next(),
             "reset" => {
                 self.history.reset();
-                Ok(Outcome::Notification("Paste sequence reset".into()))
+                Ok(Outcome::Notification(
+                    tr(
+                        "Paste sequence reset",
+                        "Вставка начнётся с первого элемента",
+                    )
+                    .into(),
+                ))
             }
             "delete" => {
                 self.history.delete(id)?;
                 self.save()?;
-                Ok(Outcome::RefreshSearch("Clipboard item deleted".into()))
+                Ok(Outcome::RefreshSearch(
+                    tr("Clipboard item deleted", "Элемент удалён из истории").into(),
+                ))
             }
             "preview" => Ok(Outcome::PushView(View::Detail {
                 id: "preview".into(),
-                title: "Clipboard item".into(),
-                fields: vec![("Text".into(), Value::Text(self.history.resolve(id)?.into()))],
+                title: tr("Clipboard item", "Элемент буфера обмена").into(),
+                fields: vec![(
+                    tr("Text", "Текст").into(),
+                    Value::Text(self.history.resolve(id)?.into()),
+                )],
                 actions: vec![],
             })),
             "copy" | "paste" => {
@@ -129,7 +153,10 @@ impl Recording {
                     HostOperation::Paste(text)
                 }))
             }
-            _ => Err(RpcError::new("Unknown clipboard command")),
+            _ => Err(RpcError::new(tr(
+                "Unknown clipboard command",
+                "Неизвестная команда буфера обмена",
+            ))),
         }
     }
 }

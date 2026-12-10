@@ -6,7 +6,7 @@ mod ics;
 mod reminders;
 mod schedule;
 
-use ruri_plugin_sdk::{Method, Outcome, Output, Plugin, RpcError, Search, Settings};
+use ruri_plugin_sdk::{Method, Outcome, Output, Plugin, RpcError, Search, Settings, tr};
 use schedule::Schedule;
 use std::sync::{Arc, Mutex};
 
@@ -18,7 +18,7 @@ struct Calendar {
 }
 
 fn unavailable() -> RpcError {
-    RpcError::new("Calendar unavailable")
+    RpcError::new(tr("Calendar unavailable", "Календарь недоступен"))
 }
 
 impl Calendar {
@@ -62,7 +62,9 @@ impl Plugin for Calendar {
     async fn search(&self, search: Search, output: Output) -> Result<Outcome, RpcError> {
         let items = self.operation(move |data| data.search(search)).await?;
         if items.is_empty() {
-            return Ok(Outcome::Notification("No upcoming events found".into()));
+            return Ok(Outcome::Notification(
+                tr("No upcoming events found", "Ближайших событий не найдено").into(),
+            ));
         }
         output.send(items).await?;
         Ok(Outcome::None)
@@ -70,7 +72,10 @@ impl Plugin for Calendar {
 
     async fn invoke(&self, method: Method) -> Result<Outcome, RpcError> {
         let (Method::CommandExecute(call) | Method::ActionExecute(call)) = method else {
-            return Err(RpcError::new("Unsupported calendar operation"));
+            return Err(RpcError::new(tr(
+                "Unsupported calendar operation",
+                "Календарь не поддерживает эту операцию",
+            )));
         };
         self.operation(move |data| data.invoke(call)).await
     }

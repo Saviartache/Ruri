@@ -191,7 +191,11 @@ fn migrate_applications(config: &Config, plugins: &mut [Plugin]) {
         }
     }
     files.manifest.settings.retain(|f| f.id != "applications");
-    files.manifest.description = "Search indexed files and folders".into();
+    files.manifest.description = ruri_protocol::tr(
+        "Search indexed files and folders",
+        "Поиск по проиндексированным файлам и папкам",
+    )
+    .into();
 }
 
 #[cfg(test)]

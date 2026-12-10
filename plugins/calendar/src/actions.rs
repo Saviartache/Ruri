@@ -4,18 +4,30 @@ use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use ruri_plugin_sdk::{
     Action, HostOperation, Icon, Invocation, Outcome, RpcError, Search, SearchResult, Value, View,
+    tr,
 };
 
 pub(super) fn open(url: &str) -> Result<Outcome, RpcError> {
-    open::that(url).map_err(|_| RpcError::new("Cannot open the default browser"))?;
-    Ok(Outcome::Notification("Opened in browser".into()))
+    open::that(url).map_err(|_| {
+        RpcError::new(tr(
+            "Cannot open the default browser",
+            "Не удалось открыть браузер по умолчанию",
+        ))
+    })?;
+    Ok(Outcome::Notification(
+        tr("Opened in browser", "Открыто в браузере").into(),
+    ))
 }
 
 impl Event {
     fn when(&self, zone: &TimeZone) -> String {
         let start = self.start.to_zoned(zone.clone());
         if self.all_day {
-            return format!("{} · All day", start.strftime("%d.%m.%Y"));
+            return format!(
+                "{} · {}",
+                start.strftime("%d.%m.%Y"),
+                tr("All day", "Весь день")
+            );
         }
         let end = self.end.to_zoned(zone.clone());
         let mut label = start.strftime("%d.%m.%Y %H:%M").to_string();
@@ -35,22 +47,38 @@ impl Event {
         if let Some(link) = &self.link {
             actions.push(Action {
                 id: "join".into(),
-                title: format!("Join via {}", link.host_str().unwrap_or_default()),
+                title: format!(
+                    "{} {}",
+                    tr("Join via", "Подключиться через"),
+                    link.host_str().unwrap_or_default()
+                ),
                 confirm: true,
             });
-            actions.push(Action::new("copy", "Copy meeting link"));
+            actions.push(Action::new(
+                "copy",
+                tr("Copy meeting link", "Копировать ссылку на встречу"),
+            ));
         }
-        actions.push(Action::new("open", "Open calendar"));
+        actions.push(Action::new(
+            "open",
+            tr("Open calendar", "Открыть календарь"),
+        ));
         actions
     }
 
     fn details(&self, id: String, zone: &TimeZone) -> Outcome {
-        let mut fields = vec![("When".into(), Value::Text(self.when(zone)))];
+        let mut fields = vec![(tr("When", "Когда").into(), Value::Text(self.when(zone)))];
         if !self.location.is_empty() {
-            fields.push(("Location".into(), Value::Text(self.location.clone())));
+            fields.push((
+                tr("Location", "Место").into(),
+                Value::Text(self.location.clone()),
+            ));
         }
         if let Some(host) = self.link.as_ref().and_then(|u| u.host_str()) {
-            fields.push(("Conference".into(), Value::Text(host.into())));
+            fields.push((
+                tr("Conference", "Конференция").into(),
+                Value::Text(host.into()),
+            ));
         }
         Outcome::PushView(View::Detail {
             id,
@@ -79,7 +107,10 @@ impl Schedule {
             .enumerate()
             .map(|(rank, (index, event))| {
                 let mut actions = event.actions();
-                actions.insert(0, Action::new("details", "View event"));
+                actions.insert(
+                    0,
+                    Action::new("details", tr("View event", "Открыть событие")),
+                );
                 let mut subtitle = event.when(&self.zone);
                 if let Some(host) = event.link.as_ref().and_then(|url| url.host_str()) {
                     subtitle.push_str(&format!(" · {host}"));
@@ -92,7 +123,7 @@ impl Schedule {
                     score: 0.99 - rank as f32 * 0.005,
                     actions,
                     metadata: None,
-                    group: Some("Calendar".into()),
+                    group: Some(tr("Calendar", "Календарь").into()),
                 }
             })
             .collect())
@@ -108,7 +139,7 @@ impl Schedule {
             let (index, event) = self
                 .upcoming(now, true)
                 .find(|(_, e)| e.end.as_second() >= now)
-                .ok_or_else(|| RpcError::new("No upcoming meetings"))?;
+                .ok_or_else(|| RpcError::new(tr("No upcoming meetings", "Ближайших встреч нет")))?;
             return Ok(event.details(self.id(index), &self.zone));
         }
         let id = call.result_id.or(call.view_id).unwrap_or_default();
@@ -119,13 +150,16 @@ impl Schedule {
         let link = event
             .link
             .as_ref()
-            .ok_or_else(|| RpcError::new("Missing meeting link"))?;
+            .ok_or_else(|| RpcError::new(tr("Missing meeting link", "Нет ссылки на встречу")))?;
         match call.action_id.as_str() {
             "join" => open(link.as_str()),
             "copy" => Ok(Outcome::HostOperation(HostOperation::Copy(
                 link.to_string(),
             ))),
-            _ => Err(RpcError::new("Unknown calendar action")),
+            _ => Err(RpcError::new(tr(
+                "Unknown calendar action",
+                "Неизвестное действие календаря",
+            ))),
         }
     }
 }

@@ -1,4 +1,5 @@
 use ignore::gitignore::Gitignore;
+use ruri_plugin_sdk::tr;
 use std::path::{Path, PathBuf};
 
 mod filters;
@@ -24,7 +25,10 @@ impl Policy {
     pub fn new(roots: &str, exclusions: &str, project: &Path) -> Result<Self, &'static str> {
         let rules: Vec<_> = lines(exclusions).map(str::to_lowercase).collect();
         if rules.len() > 256 {
-            return Err("Use up to 256 exclusion rules");
+            return Err(tr(
+                "Use up to 256 exclusion rules",
+                "Допускается до 256 правил исключения",
+            ));
         }
         let mut policy = Self {
             roots: Vec::new(),
@@ -41,15 +45,26 @@ impl Policy {
         for line in lines(roots) {
             let path = Path::new(line);
             if !path.is_absolute() || path.is_symlink() || !path.is_dir() {
-                return Err("Choose an existing absolute directory without a symbolic link");
+                return Err(tr(
+                    "Choose an existing absolute directory without a symbolic link",
+                    "Укажите полный путь к существующей папке без символических ссылок",
+                ));
             }
-            let path = path.canonicalize().map_err(|_| "Cannot access directory")?;
+            let path = path
+                .canonicalize()
+                .map_err(|_| tr("Cannot access directory", "Нет доступа к папке"))?;
             if !policy.valid_root(&path) {
-                return Err("Choose a folder outside system and excluded directories");
+                return Err(tr(
+                    "Choose a folder outside system and excluded directories",
+                    "Выберите папку за пределами системных и исключённых каталогов",
+                ));
             }
             policy.insert(path);
             if policy.roots.len() > 64 {
-                return Err("Choose up to 64 root directories");
+                return Err(tr(
+                    "Choose up to 64 root directories",
+                    "Выберите не более 64 корневых папок",
+                ));
             }
         }
         Ok(policy)

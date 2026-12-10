@@ -2,8 +2,8 @@ use crate::geometry::Options;
 use crate::layouts::{self, Catalog, Entry, storage};
 use crate::native::{Desktop, Manager};
 use ruri_plugin_sdk::{
-    Action, HostOperation, Icon, Invocation, Method, Outcome, Output, Plugin, RpcError, Search,
-    SearchResult, Settings, View,
+    Action, HostOperation, Icon, Invocation, Language, Method, Outcome, Output, Plugin, RpcError,
+    Search, SearchResult, Settings, View, language, tr,
 };
 use std::sync::{Arc, Mutex};
 
@@ -12,12 +12,16 @@ mod forms;
 #[derive(Default)]
 pub(super) struct Windows(Arc<Mutex<Manager>>);
 
+fn unavailable() -> RpcError {
+    RpcError::new(tr(
+        "Window manager unavailable",
+        "Управление окнами недоступно",
+    ))
+}
+
 impl Plugin for Windows {
     async fn initialize(&self, settings: Settings) -> Result<(), RpcError> {
-        let mut manager = self
-            .0
-            .lock()
-            .map_err(|_| RpcError::new("Window manager unavailable"))?;
+        let mut manager = self.0.lock().map_err(|_| unavailable())?;
         manager.options = Options::from_settings(&settings);
         Ok(())
     }
@@ -29,18 +33,24 @@ impl Plugin for Windows {
     async fn invoke(&self, method: Method) -> Result<Outcome, RpcError> {
         let state = self.0.clone();
         tokio::task::spawn_blocking(move || {
-            let mut manager = state
-                .lock()
-                .map_err(|_| RpcError::new("Window manager unavailable"))?;
+            let mut manager = state.lock().map_err(|_| unavailable())?;
             let desktop = Desktop::new(&manager)?;
             match method {
                 Method::CommandExecute(call) => command(&mut manager, &desktop, call),
                 Method::ActionExecute(call) => action(&mut manager, &desktop, call),
-                _ => Err(RpcError::new("Unsupported window operation")),
+                _ => Err(RpcError::new(tr(
+                    "Unsupported window operation",
+                    "Операция с окном не поддерживается",
+                ))),
             }
         })
         .await
-        .map_err(|_| RpcError::new("Window operation interrupted"))?
+        .map_err(|_| {
+            RpcError::new(tr(
+                "Window operation interrupted",
+                "Операция с окном прервана",
+            ))
+        })?
     }
 
     async fn shutdown(&self) {}
@@ -59,14 +69,22 @@ fn command(
             let items = storage::load()?;
             if items.is_empty() {
                 return Ok(Outcome::Notification(
-                    "Create a command or save a layout first".into(),
+                    tr(
+                        "Create a command or save a layout first",
+                        "Сначала создайте команду или сохраните макет",
+                    )
+                    .into(),
                 ));
             }
             Ok(Outcome::PushView(list(items)))
         }
         "export" => {
-            let text = serde_json::to_string(&storage::load()?)
-                .map_err(|_| RpcError::new("Cannot export window layouts"))?;
+            let text = serde_json::to_string(&storage::load()?).map_err(|_| {
+                RpcError::new(tr(
+                    "Cannot export window layouts",
+                    "Не удалось экспортировать макеты окон",
+                ))
+            })?;
             Ok(Outcome::HostOperation(HostOperation::Copy(text)))
         }
         id => desktop.run(manager, call.target_window, id),
@@ -83,37 +101,54 @@ fn action(manager: &mut Manager, desktop: &Desktop, call: Invocation) -> Result<
     let name = call.result_id.as_deref().unwrap_or_default();
     match (view, call.action_id.as_str()) {
         ("saved", "apply") => {
-            let entry = items
-                .get(name)
-                .ok_or_else(|| RpcError::new("Entry no longer available"))?;
+            let entry = items.get(name).ok_or_else(|| {
+                RpcError::new(tr("Entry no longer available", "Запись больше недоступна"))
+            })?;
             return desktop.apply(manager, call.target_window, entry);
         }
         ("saved", "delete") if items.remove(name).is_some() => {}
         (_, "submit") => layouts::merge(&mut items, forms::read(desktop, view, &call.values)?)?,
-        _ => return Err(RpcError::new("Unknown layout action")),
+        _ => {
+            return Err(RpcError::new(tr(
+                "Unknown layout action",
+                "Неизвестное действие с макетом",
+            )));
+        }
     }
     storage::save(&items)?;
     Ok(Outcome::ReplaceView(list(items)))
 }
 
 fn list(items: Catalog) -> View {
-    let mut delete = Action::new("delete", "Delete saved entry");
+    let mut delete = Action::new(
+        "delete",
+        tr("Delete saved entry", "Удалить сохранённую запись"),
+    );
     delete.confirm = true;
     View::List {
         id: "saved".into(),
-        title: "Saved Commands & Layouts".into(),
+        title: tr("Saved Commands & Layouts", "Сохранённые команды и макеты").into(),
         items: items
             .into_iter()
             .map(|(name, entry)| SearchResult {
                 id: name.clone(),
                 title: name,
                 subtitle: match entry {
-                    Entry::Command(r) => format!("Window · {}% × {}%", r.w / 100, r.h / 100),
+                    Entry::Command(r) => {
+                        format!("{} · {}% × {}%", tr("Window", "Окно"), r.w / 100, r.h / 100)
+                    }
+                    Entry::Layout(slots) if language() == Language::Ru => {
+                        format!("Макет · окон: {}", slots.len())
+                    }
+                    Entry::Layout(slots) if slots.len() == 1 => "Layout · 1 window".into(),
                     Entry::Layout(slots) => format!("Layout · {} windows", slots.len()),
                 },
                 icon: Icon::Command,
                 score: 1.0,
-                actions: vec![Action::new("apply", "Apply"), delete.clone()],
+                actions: vec![
+                    Action::new("apply", tr("Apply", "Применить")),
+                    delete.clone(),
+                ],
                 metadata: None,
                 group: None,
             })

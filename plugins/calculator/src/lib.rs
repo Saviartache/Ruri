@@ -91,18 +91,26 @@ impl State {
                 .clone(),
             "web" => {
                 let (_, url) = lookup::destination(&q, &self.settings).ok_or_else(invalid)?;
-                open::that(url.as_str()).map_err(|_| RpcError::new("Cannot open the browser"))?;
+                open::that(url.as_str()).map_err(|_| {
+                    RpcError::new(tr("Cannot open the browser", "Не удалось открыть браузер"))
+                })?;
                 return Ok(Outcome::None);
             }
             "clear" => {
                 return Ok(Outcome::RequestConfirmation {
-                    message: "Delete all saved calculations?".into(),
+                    message: tr(
+                        "Delete all saved calculations?",
+                        "Удалить все сохранённые вычисления?",
+                    )
+                    .into(),
                     action_id: "confirmed_clear".into(),
                 });
             }
             "confirmed_clear" => {
                 self.save(Vec::new())?;
-                return Ok(Outcome::RefreshSearch("Calculator history cleared".into()));
+                return Ok(Outcome::RefreshSearch(
+                    tr("Calculator history cleared", "История вычислений очищена").into(),
+                ));
             }
             _ => return Err(invalid()),
         };
@@ -111,18 +119,24 @@ impl State {
 }
 
 fn invalid() -> RpcError {
-    RpcError::new("Unknown calculator action or invalid expression")
+    RpcError::new(tr(
+        "Unknown calculator action or invalid expression",
+        "Неизвестное действие калькулятора или неверное выражение",
+    ))
 }
 
 fn storage_error() -> RpcError {
-    RpcError::new("Cannot read or save encrypted calculator history")
+    RpcError::new(tr(
+        "Cannot read or save calculator history",
+        "Не удалось прочитать или сохранить историю вычислений",
+    ))
 }
 
 fn item(input: &str, title: &str, action: &str, score: f32) -> SearchResult {
     let label = if action == "web" {
-        "Open in browser"
+        tr("Open in browser", "Открыть в браузере")
     } else {
-        "Copy result"
+        tr("Copy result", "Копировать результат")
     };
     SearchResult {
         id: input.into(),
@@ -147,7 +161,12 @@ impl Plugin for Calculator {
             .parse::<f64>()
             .ok()
             .filter(|n| (0.01..=10000.).contains(n))
-            .ok_or_else(|| RpcError::new("Invalid CSS pixel size"))?;
+            .ok_or_else(|| {
+                RpcError::new(tr(
+                    "Invalid CSS pixel size",
+                    "Неверное количество пикселей в единице CSS",
+                ))
+            })?;
         let mut state = self.0.lock().map_err(|_| storage_error())?;
         state.settings = settings;
         state.base = base;

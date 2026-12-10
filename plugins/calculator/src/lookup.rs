@@ -1,4 +1,4 @@
-use ruri_plugin_sdk::Settings;
+use ruri_plugin_sdk::{Settings, tr};
 use url::Url;
 
 pub fn destination(input: &str, settings: &Settings) -> Option<(&'static str, Url)> {
@@ -8,7 +8,9 @@ pub fn destination(input: &str, settings: &Settings) -> Option<(&'static str, Ur
         return None;
     }
     if enabled("travel")
-        && let Some((from, to)) = q.split_once(" to ")
+        && let Some((from, to)) = q
+            .split_once(" to ")
+            .or_else(|| q.strip_prefix("от ")?.split_once(" до "))
     {
         if from.trim().is_empty() || to.trim().is_empty() {
             return None;
@@ -18,7 +20,10 @@ pub fn destination(input: &str, settings: &Settings) -> Option<(&'static str, Ur
             .append_pair("api", "1")
             .append_pair("origin", from)
             .append_pair("destination", to);
-        return Some(("Travel time · Google Maps", url));
+        return Some((
+            tr("Travel time · Google Maps", "Время в пути · Google Карты"),
+            url,
+        ));
     }
     let lower = q.to_lowercase();
     let weather = lower.starts_with("weather ") || lower.starts_with("погода ");
@@ -30,11 +35,17 @@ pub fn destination(input: &str, settings: &Settings) -> Option<(&'static str, Ur
         && q[..2].bytes().all(|c| c.is_ascii_alphabetic())
         && q[2..].trim_start().bytes().all(|c| c.is_ascii_digit());
     let (label, query) = if enabled("stocks") && stock {
-        ("Stock quote · Google", format!("{} stock price", &q[1..]))
+        (
+            tr("Stock quote · Google", "Котировки акций · Google"),
+            format!("{} {}", &q[1..], tr("stock price", "цена акций")),
+        )
     } else if enabled("flights") && flight {
-        ("Flight status · Google", format!("flight {q}"))
+        (
+            tr("Flight status · Google", "Статус рейса · Google"),
+            format!("{} {q}", tr("flight", "рейс")),
+        )
     } else if enabled("weather") && weather {
-        ("Weather · Google", q.to_owned())
+        (tr("Weather · Google", "Погода · Google"), q.to_owned())
     } else {
         return None;
     };
@@ -46,6 +57,17 @@ pub fn destination(input: &str, settings: &Settings) -> Option<(&'static str, Ur
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn russian_route_preserves_both_place_names() {
+        let settings = Settings::from([("travel".into(), "true".into())]);
+        let (_, url) = destination("от Москвы до Нижнего Новгорода", &settings).unwrap();
+        let query = url
+            .query_pairs()
+            .collect::<std::collections::BTreeMap<_, _>>();
+        assert_eq!(query["origin"], "Москвы");
+        assert_eq!(query["destination"], "Нижнего Новгорода");
+    }
 
     #[test]
     fn encoded_queries_cannot_change_the_destination() {

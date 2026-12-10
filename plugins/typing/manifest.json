@@ -2,6 +2,17 @@
   "id": "ruri.typing",
   "name": "Typing Practice",
   "description": "Practice in English and Russian. Track speed and accuracy.",
+  "en": { "Русский": "Russian" },
+  "ru": {
+    "Typing Practice": "Тренировка печати",
+    "Practice in English and Russian. Track speed and accuracy.": "Тренируйтесь печатать на английском и русском. Следите за скоростью и точностью.",
+    "Start Typing Practice": "Начать тренировку печати",
+    "Exercises": "Упражнения",
+    "All": "Все",
+    "English": "Английский",
+    "Русский": "Русский",
+    "Your own exercises · one per line, up to 200 characters": "Свои упражнения · по одному в строке, до 200 символов"
+  },
   "version": "0.1.0",
   "protocol_version": 1,
   "entrypoint": { "windows": "ruri-typing.dll" },

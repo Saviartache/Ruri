@@ -1,5 +1,5 @@
 //! Windows shell actions run only in response to an explicit command.
-use ruri_plugin_sdk::{Method, Outcome, Output, Plugin, RpcError, Search, Settings};
+use ruri_plugin_sdk::{Method, Outcome, Output, Plugin, RpcError, Search, Settings, tr};
 
 #[cfg(windows)]
 mod native;
@@ -14,9 +14,18 @@ ruri_plugin_sdk::export_plugin!(run, "../manifest.json");
 
 fn warning(command: &str) -> Option<&'static str> {
     match command {
-        "logout" => Some("Sign out of Windows? Save your work first."),
-        "empty" => Some("Permanently delete all items in the Recycle Bin?"),
-        "eject" => Some("Eject all available removable disks?"),
+        "logout" => Some(tr(
+            "Sign out of Windows? Save your work first.",
+            "Выйти из Windows? Сначала сохраните результаты работы.",
+        )),
+        "empty" => Some(tr(
+            "Permanently delete all items in the Recycle Bin?",
+            "Безвозвратно удалить всё содержимое корзины?",
+        )),
+        "eject" => Some(tr(
+            "Eject all available removable disks?",
+            "Извлечь все доступные съёмные диски?",
+        )),
         _ => None,
     }
 }
@@ -33,14 +42,22 @@ fn execute(method: Method) -> Result<Outcome, RpcError> {
             call
         }
         Method::ActionExecute(call) if warning(&call.action_id).is_some() => call,
-        _ => return Err(RpcError::new("Unsupported system action")),
+        _ => {
+            return Err(RpcError::new(tr(
+                "Unsupported system action",
+                "Системное действие не поддерживается",
+            )));
+        }
     };
     #[cfg(windows)]
     return native::dispatch(&call.action_id, call.target_window);
     #[cfg(not(windows))]
     {
         let _ = call;
-        Err(RpcError::new("System Actions requires Windows"))
+        Err(RpcError::new(tr(
+            "System Actions requires Windows",
+            "Для системных действий требуется Windows",
+        )))
     }
 }
 
@@ -56,7 +73,12 @@ impl Plugin for System {
     async fn invoke(&self, method: Method) -> Result<Outcome, RpcError> {
         tokio::task::spawn_blocking(move || execute(method))
             .await
-            .map_err(|_| RpcError::new("System action interrupted"))?
+            .map_err(|_| {
+                RpcError::new(tr(
+                    "System action interrupted",
+                    "Системное действие прервано",
+                ))
+            })?
     }
 
     async fn shutdown(&self) {}

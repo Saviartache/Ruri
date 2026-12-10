@@ -1,7 +1,29 @@
 {
   "id": "ruri.files",
   "name": "Files",
-  "description": "Launch applications and search your files and folders",
+  "description": "Search your files and folders",
+  "ru": {
+    "Files": "Файлы",
+    "Search your files and folders": "Поиск файлов и папок",
+    "Search Files": "Поиск файлов",
+    "Search indexed folders": "Поиск в проиндексированных папках",
+    "Rebuild File Index": "Перестроить индекс файлов",
+    "Rescan configured folders": "Повторно просканировать выбранные папки",
+    "Stop File Scan": "Остановить сканирование файлов",
+    "Keep the current index and continue watching changes": "Сохранить текущий индекс и продолжить отслеживать изменения",
+    "Applications": "Приложения",
+    "Desktop": "Рабочий стол",
+    "Documents": "Документы",
+    "Downloads": "Загрузки",
+    "Pictures, music and videos": "Изображения, музыка и видео",
+    "Additional folders · one absolute path per line": "Дополнительные папки · по одному полному пути в строке",
+    "Ignore patterns · one per line, e.g. *.zip or **/tmp/**": "Шаблоны исключений · по одному в строке, например *.zip или **/tmp/**",
+    "Index UTF-8 text up to 64 KiB · searchable terms are stored unencrypted": "Индексировать текст в UTF-8 до 64 КиБ · слова для поиска хранятся без шифрования",
+    "Include hidden files and directories": "Включать скрытые файлы и папки",
+    "Respect .gitignore, .ignore and .ruriignore": "Учитывать .gitignore, .ignore и .ruriignore",
+    "Allow network and removable drives": "Разрешить сетевые и съёмные диски",
+    "Block indexing with less than 512 MiB free": "Запретить индексацию, если свободно меньше 512 МиБ"
+  },
   "version": "0.1.0",
   "protocol_version": 1,
   "entrypoint": {
@@ -29,7 +51,7 @@
     { "id": "content", "title": "Index UTF-8 text up to 64 KiB · searchable terms are stored unencrypted", "kind": "toggle", "default": "false" },
     { "id": "hidden", "title": "Include hidden files and directories", "kind": "toggle", "default": "false" },
     { "id": "ignore_files", "title": "Respect .gitignore, .ignore and .ruriignore", "kind": "toggle", "default": "true" },
-    { "id": "external", "title": "Windows · allow mapped network and removable drives", "kind": "toggle", "default": "false" },
-    { "id": "guard_space", "title": "Windows · block indexing with less than 512 MiB free", "kind": "toggle", "default": "false" }
+    { "id": "external", "title": "Allow network and removable drives", "kind": "toggle", "default": "false" },
+    { "id": "guard_space", "title": "Block indexing with less than 512 MiB free", "kind": "toggle", "default": "false" }
   ]
 }

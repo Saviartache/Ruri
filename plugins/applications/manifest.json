@@ -1,7 +1,29 @@
 {
   "id": "ruri.applications",
   "name": "Applications",
-  "description": "Launch applications from the Start menu and your own folders",
+  "description": "Launch installed applications and search your own folders",
+  "ru": {
+    "Applications": "Приложения",
+    "Launch installed applications and search your own folders": "Запуск установленных приложений и поиск в ваших папках",
+    "Search Applications": "Поиск приложений",
+    "Manage Auto Quits": "Настроить автозакрытие",
+    "Review automatic closing rules": "Просмотр правил автоматического закрытия",
+    "Uninstall Applications": "Удалить приложения",
+    "Open the system app manager or Applications folder": "Открыть системный менеджер приложений или папку «Программы»",
+    "Refresh Applications": "Обновить список приложений",
+    "User and system application folders": "Пользовательские и системные папки приложений",
+    "Additional local application folders · one absolute path per line": "Дополнительные локальные папки приложений · по одному полному пути в строке",
+    "Disabled applications and folders · name with extension or *.suffix": "Исключённые приложения и папки · имя с расширением или *.расширение",
+    "Aliases · one per line, e.g. code = Visual Studio Code": "Псевдонимы · по одному в строке, например code = Visual Studio Code",
+    "Launch shortcuts · Ctrl+Alt+N = full application path": "Сочетания клавиш для запуска · Ctrl+Alt+N = полный путь к приложению",
+    "Application shortcut action": "Действие по сочетанию клавиш",
+    "Activate": "Активировать",
+    "Toggle visibility": "Показать или скрыть",
+    "Launch": "Запустить",
+    "Auto Quit · request window close after inactivity": "Автозакрытие · запрашивать закрытие окна после простоя",
+    "Minutes of inactivity": "Время простоя в минутах",
+    "Auto Quit only these apps · one absolute path per line": "Автозакрытие только для этих приложений · по одному полному пути в строке"
+  },
   "version": "0.1.0",
   "protocol_version": 1,
   "entrypoint": { "windows": "ruri-applications.dll" },
@@ -12,18 +34,18 @@
   "commands": [
     { "id": "search", "title": "Search Applications", "mode": "search" },
     { "id": "auto_quit", "title": "Manage Auto Quits", "description": "Review automatic closing rules", "mode": "action" },
-    { "id": "uninstall", "title": "Uninstall Applications", "description": "Open Installed apps in Windows Settings", "mode": "action" },
+    { "id": "uninstall", "title": "Uninstall Applications", "description": "Open the system app manager or Applications folder", "mode": "action" },
     { "id": "refresh", "title": "Refresh Applications", "mode": "action" }
   ],
   "settings": [
-    { "id": "start_menu", "title": "User and shared Start menus", "kind": "toggle", "default": "true" },
-    { "id": "roots", "title": "Additional local folders for .exe and .lnk · one absolute path per line", "kind": "multiline" },
+    { "id": "start_menu", "title": "User and system application folders", "kind": "toggle", "default": "true" },
+    { "id": "roots", "title": "Additional local application folders · one absolute path per line", "kind": "multiline" },
     { "id": "exclusions", "title": "Disabled applications and folders · name with extension or *.suffix", "kind": "multiline" },
     { "id": "aliases", "title": "Aliases · one per line, e.g. code = Visual Studio Code", "kind": "multiline" },
-    { "id": "hotkeys", "title": "Launch shortcuts · Ctrl+Alt+N = C:\\Tools\\Notes.exe", "kind": "multiline" },
+    { "id": "hotkeys", "title": "Launch shortcuts · Ctrl+Alt+N = full application path", "kind": "multiline" },
     { "id": "hotkey_action", "title": "Application shortcut action", "kind": { "select": ["Activate", "Toggle visibility", "Launch"] }, "default": "Activate" },
     { "id": "auto_quit", "title": "Auto Quit · request window close after inactivity", "kind": "toggle", "default": "false" },
     { "id": "minutes", "title": "Minutes of inactivity", "kind": { "select": ["5", "10", "15", "30", "60", "120"] }, "default": "15" },
-    { "id": "executables", "title": "Auto Quit only these apps · one full .exe path per line", "kind": "multiline" }
+    { "id": "executables", "title": "Auto Quit only these apps · one absolute path per line", "kind": "multiline" }
   ]
 }

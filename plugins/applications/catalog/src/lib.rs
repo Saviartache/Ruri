@@ -1,5 +1,5 @@
 //! Shared launcher catalogue for standalone Files and the Windows Applications worker.
-use ruri_plugin_sdk::{Action, Icon, SearchResult};
+use ruri_plugin_sdk::{Action, Icon, SearchResult, tr};
 use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
 
@@ -226,7 +226,7 @@ impl App {
                 .unwrap_or_default()
                 .to_string_lossy()
                 .into_owned(),
-            subtitle: format!("Application · {path}"),
+            subtitle: format!("{} · {path}", tr("Application", "Приложение")),
             icon: Icon::Command,
             score: if self.folded == term {
                 1.0
@@ -236,9 +236,12 @@ impl App {
                 0.85
             },
             actions: vec![
-                Action::new("open", "Open"),
-                Action::new("reveal", "Show in folder"),
-                Action::new("copy", "Copy application path"),
+                Action::new("open", tr("Open", "Открыть")),
+                Action::new("reveal", tr("Show in folder", "Показать в папке")),
+                Action::new(
+                    "copy",
+                    tr("Copy application path", "Скопировать путь к приложению"),
+                ),
             ],
             metadata: None,
             group: None,

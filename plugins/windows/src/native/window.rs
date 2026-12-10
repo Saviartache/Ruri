@@ -1,6 +1,6 @@
 use super::display::Display;
 use crate::geometry::Rect;
-use ruri_plugin_sdk::RpcError;
+use ruri_plugin_sdk::{RpcError, tr};
 use std::collections::BTreeMap;
 use std::ptr::null_mut;
 use windows_sys::Win32::Foundation::{CloseHandle, HWND, RECT};
@@ -18,7 +18,10 @@ pub(super) struct Window {
 }
 
 fn failed() -> RpcError {
-    RpcError::new("Cannot manage this window. Check its permissions and state.")
+    RpcError::new(tr(
+        "Cannot manage this window. Check its permissions and state.",
+        "Не удалось изменить окно. Проверьте права доступа и состояние окна.",
+    ))
 }
 
 fn shell_surface(hwnd: HWND) -> bool {
@@ -80,7 +83,10 @@ impl Window {
             || shell_surface(hwnd)
             || cloaked(hwnd)
         {
-            return Err(RpcError::new("Select a regular application window first"));
+            return Err(RpcError::new(tr(
+                "Select a regular application window first",
+                "Сначала выберите обычное окно приложения",
+            )));
         }
         Ok(Self {
             hwnd,

@@ -1,5 +1,5 @@
 use crate::library::Snippet;
-use ruri_plugin_sdk::{Action, Field, Kind, Outcome, Settings, View};
+use ruri_plugin_sdk::{Action, Field, Kind, Outcome, Settings, View, tr};
 
 fn field(id: &str, title: &str, kind: Kind, default: &str) -> Field {
     Field {
@@ -25,17 +25,22 @@ pub(super) fn editor(existing: Option<(u64, &Snippet)>) -> Outcome {
     Outcome::PushView(View::Form {
         id,
         title: if existing.is_some() {
-            "Edit Snippet"
+            tr("Edit Snippet", "Изменить сниппет")
         } else {
-            "Create Snippet"
+            tr("Create Snippet", "Создать сниппет")
         }
         .into(),
         fields: vec![
-            field("name", "Name", Kind::Text, name),
-            field("keyword", "Keyword · optional", Kind::Text, key),
-            field("text", "Text", Kind::Multiline, text),
+            field("name", tr("Name", "Название"), Kind::Text, name),
+            field(
+                "keyword",
+                tr("Keyword · optional", "Ключевое слово · необязательно"),
+                Kind::Text,
+                key,
+            ),
+            field("text", tr("Text", "Текст"), Kind::Multiline, text),
         ],
-        actions: vec![Action::new("save", "Save snippet")],
+        actions: vec![Action::new("save", tr("Save snippet", "Сохранить сниппет"))],
     })
 }
 
@@ -49,16 +54,30 @@ pub(super) fn snippet(mut values: Settings) -> Snippet {
 
 pub(super) fn transfer(export: bool) -> Outcome {
     let (title, action, label) = if export {
-        ("Export Snippets", "write", "Export unencrypted JSON")
+        (
+            tr("Export Snippets", "Экспортировать сниппеты"),
+            "write",
+            tr(
+                "Export unencrypted JSON",
+                "Экспортировать JSON без шифрования",
+            ),
+        )
     } else {
-        ("Import Snippets", "read", "Import snippets")
+        (
+            tr("Import Snippets", "Импортировать сниппеты"),
+            "read",
+            tr("Import snippets", "Импортировать сниппеты"),
+        )
     };
     Outcome::PushView(View::Form {
         id: action.into(),
         title: title.into(),
         fields: vec![field(
             "path",
-            "Absolute path to a local .json file",
+            tr(
+                "Absolute path to a local .json file",
+                "Полный путь к локальному файлу .json",
+            ),
             Kind::Text,
             "",
         )],

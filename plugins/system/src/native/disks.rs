@@ -1,4 +1,4 @@
-use ruri_plugin_sdk::{Outcome, RpcError};
+use ruri_plugin_sdk::{Language, Outcome, RpcError, language, tr};
 use std::ptr::{null, null_mut};
 use windows_sys::Win32::Foundation::{
     CloseHandle, GENERIC_READ, GENERIC_WRITE, HANDLE, INVALID_HANDLE_VALUE,
@@ -13,7 +13,10 @@ use windows_sys::Win32::System::WindowsProgramming::DRIVE_REMOVABLE;
 pub(super) fn eject() -> Result<Outcome, RpcError> {
     let mask = unsafe { GetLogicalDrives() };
     if mask == 0 {
-        return Err(RpcError::new("Cannot list Windows drives"));
+        return Err(RpcError::new(tr(
+            "Cannot list Windows drives",
+            "Не удалось получить список дисков Windows",
+        )));
     }
     let (mut ejected, mut skipped) = (0, 0);
     for (index, letter) in (b'A'..=b'Z').enumerate() {
@@ -27,9 +30,11 @@ pub(super) fn eject() -> Result<Outcome, RpcError> {
             skipped += 1;
         }
     }
-    Ok(Outcome::Notification(format!(
-        "Removable disks · {ejected} ejected · {skipped} busy or unavailable"
-    )))
+    Ok(Outcome::Notification(if language() == Language::Ru {
+        format!("Съёмные диски · извлечено {ejected} · занято или недоступно {skipped}")
+    } else {
+        format!("Removable disks · {ejected} ejected · {skipped} busy or unavailable")
+    }))
 }
 
 fn eject_volume(letter: char) -> bool {

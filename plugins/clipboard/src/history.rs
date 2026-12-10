@@ -1,4 +1,4 @@
-use ruri_plugin_sdk::{Action, HostOperation, Icon, Outcome, RpcError, SearchResult, Settings};
+use ruri_plugin_sdk::{Action, HostOperation, Icon, Outcome, RpcError, SearchResult, Settings, tr};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 
@@ -46,6 +46,13 @@ struct Entry {
     id: u64,
     time: u64,
     text: String,
+}
+
+fn expired() -> RpcError {
+    RpcError::new(tr(
+        "Clipboard item expired or was removed",
+        "Срок хранения элемента истёк или элемент удалён",
+    ))
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -99,7 +106,10 @@ impl History {
 
     pub fn next(&mut self) -> Result<Outcome, RpcError> {
         let Some(first) = self.entries.front() else {
-            return Err(RpcError::new("Clipboard history is empty"));
+            return Err(RpcError::new(tr(
+                "Clipboard history is empty",
+                "История буфера обмена пуста",
+            )));
         };
         let entry = self.entries.get(self.sequence).unwrap_or(first);
         self.sequence = (self.sequence + 1) % self.entries.len();
@@ -113,7 +123,7 @@ impl History {
             .ok()
             .and_then(|id: u64| self.entries.iter().find(|e| e.id == id))
             .map(|e| e.text.as_str())
-            .ok_or_else(|| RpcError::new("Clipboard item expired or was removed"))
+            .ok_or_else(expired)
     }
 
     pub fn delete(&mut self, id: &str) -> Result<(), RpcError> {
@@ -121,7 +131,7 @@ impl History {
             .parse()
             .ok()
             .and_then(|id: u64| self.entries.iter().position(|e| e.id == id))
-            .ok_or_else(|| RpcError::new("Clipboard item expired or was removed"))?;
+            .ok_or_else(expired)?;
         self.entries.remove(index);
         self.reset();
         Ok(())
@@ -136,12 +146,18 @@ impl History {
             .enumerate()
             .map(|(i, e)| {
                 let mut actions = vec![
-                    Action::new("paste", "Paste into previous app"),
-                    Action::new("copy", "Copy"),
-                    Action::new("preview", "Preview text"),
+                    Action::new(
+                        "paste",
+                        tr(
+                            "Paste into previous app",
+                            "Вставить в предыдущее приложение",
+                        ),
+                    ),
+                    Action::new("copy", tr("Copy", "Копировать")),
+                    Action::new("preview", tr("Preview text", "Просмотреть текст")),
                     Action {
                         id: "delete".into(),
-                        title: "Delete clipboard item".into(),
+                        title: tr("Delete clipboard item", "Удалить элемент из истории").into(),
                         confirm: true,
                     },
                 ];
@@ -162,7 +178,7 @@ impl History {
                     score: 0.99 - i as f32 * 0.005,
                     actions,
                     metadata: None,
-                    group: Some("Clipboard History".into()),
+                    group: Some(tr("Clipboard History", "История буфера обмена").into()),
                 }
             })
             .collect()
@@ -171,12 +187,12 @@ impl History {
 
 fn category(value: &str) -> &'static str {
     if value.starts_with("https://") || value.starts_with("http://") {
-        "Link"
+        tr("Link", "Ссылка")
     } else if value.strip_prefix('#').is_some_and(|s| {
         matches!(s.len(), 3 | 4 | 6 | 8) && s.bytes().all(|c| c.is_ascii_hexdigit())
     }) {
-        "Color"
+        tr("Color", "Цвет")
     } else {
-        "Text"
+        tr("Text", "Текст")
     }
 }

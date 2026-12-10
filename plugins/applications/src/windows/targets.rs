@@ -1,3 +1,4 @@
+use ruri_plugin_sdk::tr;
 use std::ffi::OsString;
 use std::os::windows::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
@@ -93,7 +94,13 @@ fn launch(path: &Path, mode: &str) {
     let hwnd = lookup.found;
     if hwnd.is_null() {
         if !ruri_app_catalog::valid_path(path, false) || open::that(path).is_err() {
-            eprintln!("Could not launch the configured application");
+            eprintln!(
+                "{}",
+                tr(
+                    "Could not launch the configured application",
+                    "Не удалось запустить указанное приложение"
+                )
+            );
         }
         return;
     }
@@ -178,7 +185,13 @@ impl Rules {
                         if active == GetForegroundWindow()
                             && PostMessageW(hwnd, WM_CLOSE, 0, 0) == 0
                         {
-                            eprintln!("Auto Quit could not request a window close");
+                            eprintln!(
+                                "{}",
+                                tr(
+                                    "Auto Quit could not request a window close",
+                                    "Не удалось отправить запрос на автозакрытие окна"
+                                )
+                            );
                         }
                     }
                 }

@@ -1,5 +1,5 @@
 use super::Policy;
-use ruri_plugin_sdk::{Manifest, Settings};
+use ruri_plugin_sdk::{Manifest, Settings, tr};
 use std::path::Path;
 
 #[cfg(test)]
@@ -12,7 +12,10 @@ impl Policy {
         let external = settings.get("external").is_some_and(|v| v == "true");
         #[cfg(windows)]
         if super::lines(roots).any(|p| !super::windows::allowed_drive(Path::new(p), external)) {
-            return Err("Choose a local folder or allow mapped and removable drives");
+            return Err(tr(
+                "Choose a local folder or allow mapped and removable drives",
+                "Выберите локальную папку или разрешите сетевые и съёмные диски",
+            ));
         }
         let exclusions = match settings.get("exclusions") {
             Some(rules) => rules,
@@ -26,7 +29,10 @@ impl Policy {
             .iter()
             .any(|p| !super::windows::allowed_drive(p, external))
         {
-            return Err("The selected folder resolves to an unsupported drive");
+            return Err(tr(
+                "The selected folder resolves to an unsupported drive",
+                "Выбранная папка находится на неподдерживаемом диске",
+            ));
         }
         policy.content = settings.get("content").is_some_and(|v| v == "true");
         policy.hidden = settings.get("hidden").is_some_and(|v| v == "true");
@@ -102,11 +108,21 @@ impl Policy {
 // Standalone SDK clients can omit the defaults supplied by the desktop host.
 fn default_exclusions() -> Result<String, &'static str> {
     let manifest: Manifest = serde_json::from_slice(include_bytes!("../../manifest.json"))
-        .map_err(|_| "Invalid Files manifest")?;
+        .map_err(|_| {
+            tr(
+                "Invalid Files manifest",
+                "Неверный манифест плагина «Файлы»",
+            )
+        })?;
     manifest
         .settings
         .into_iter()
         .find(|f| f.id == "exclusions")
         .map(|f| f.default)
-        .ok_or("Missing Files exclusions")
+        .ok_or_else(|| {
+            tr(
+                "Missing Files exclusions",
+                "В плагине «Файлы» не заданы исключения",
+            )
+        })
 }

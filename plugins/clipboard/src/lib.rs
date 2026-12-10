@@ -6,7 +6,7 @@ mod recording;
 
 use history::Options;
 use recording::Recording;
-use ruri_plugin_sdk::{Method, Outcome, Output, Plugin, RpcError, Search, Settings};
+use ruri_plugin_sdk::{Method, Outcome, Output, Plugin, RpcError, Search, Settings, tr};
 use std::sync::{Arc, Mutex};
 
 struct Session {
@@ -37,7 +37,10 @@ impl Session {
 struct Clipboard(Arc<Mutex<Option<Session>>>);
 
 fn unavailable() -> RpcError {
-    RpcError::new("Clipboard history is unavailable")
+    RpcError::new(tr(
+        "Clipboard history is unavailable",
+        "История буфера обмена недоступна",
+    ))
 }
 
 impl Clipboard {
@@ -74,7 +77,13 @@ impl Plugin for Clipboard {
     async fn search(&self, search: Search, output: Output) -> Result<Outcome, RpcError> {
         let hits = self.with_data(move |data| data.search(search)).await?;
         if hits.is_empty() {
-            return Ok(Outcome::Notification("No matching clipboard items".into()));
+            return Ok(Outcome::Notification(
+                tr(
+                    "No matching clipboard items",
+                    "В истории буфера обмена ничего не найдено",
+                )
+                .into(),
+            ));
         }
         output.send(hits).await?;
         Ok(Outcome::None)

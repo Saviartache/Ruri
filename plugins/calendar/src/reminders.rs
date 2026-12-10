@@ -1,14 +1,20 @@
 use crate::{Schedule, actions};
 use jiff::Timestamp;
+use ruri_plugin_sdk::{Language, language, tr};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     IDYES, MB_DEFBUTTON2, MB_ICONQUESTION, MB_YESNO, MessageBoxW,
 };
-use windows_sys::core::w;
 
 fn confirm(name: &str, host: &str) -> bool {
-    let text: Vec<u16> = format!("{name}\n\nOpen this meeting on {host}?")
+    let title = tr("Ruri · Meeting starting", "Ruri · Встреча начинается");
+    let question = match language() {
+        Language::En => format!("Open this meeting on {host}?"),
+        Language::Ru => format!("Открыть встречу на {host}?"),
+    };
+    let title: Vec<u16> = title.encode_utf16().chain([0]).collect();
+    let text: Vec<u16> = format!("{name}\n\n{question}")
         .encode_utf16()
         .chain([0])
         .collect();
@@ -17,7 +23,7 @@ fn confirm(name: &str, host: &str) -> bool {
         MessageBoxW(
             std::ptr::null_mut(),
             text.as_ptr(),
-            w!("Ruri · Meeting starting"),
+            title.as_ptr(),
             MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION,
         ) == IDYES
     }

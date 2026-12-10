@@ -1,7 +1,7 @@
 use crate::ics::{self, Event};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
-use ruri_plugin_sdk::{RpcError, Settings};
+use ruri_plugin_sdk::{RpcError, Settings, tr};
 use std::fs::File;
 use std::io::Read;
 use std::time::SystemTime;
@@ -18,7 +18,10 @@ pub(super) struct Schedule {
 }
 
 fn unavailable() -> RpcError {
-    RpcError::new("Cannot read calendar files. Use local UTF-8 .ics files up to 4 MiB total.")
+    RpcError::new(tr(
+        "Cannot read calendar files. Use local UTF-8 .ics files up to 4 MiB total.",
+        "Не удалось прочитать календари. Укажите локальные файлы .ics в UTF-8 общим размером до 4 МиБ.",
+    ))
 }
 
 impl Schedule {
@@ -63,9 +66,10 @@ impl Schedule {
             stamps.push((meta.modified().map_err(|_| unavailable())?, meta.len()));
         }
         if files.is_empty() {
-            return Err(RpcError::new(
+            return Err(RpcError::new(tr(
                 "Add .ics paths in Settings → Plugins → Calendar",
-            ));
+                "Добавьте пути к файлам .ics в разделе «Настройки → Плагины → Календарь»",
+            )));
         }
         let zone = TimeZone::system();
         if self.stamps == stamps && self.zone == zone {
@@ -82,7 +86,10 @@ impl Schedule {
             }
             events.extend(ics::parse(&text, &zone)?);
             if events.len() > ics::MAX_EVENTS {
-                return Err(RpcError::new("Calendar exceeds 4096 events"));
+                return Err(RpcError::new(tr(
+                    "Calendar exceeds 4096 events",
+                    "В календаре больше 4096 событий",
+                )));
             }
         }
         events.sort_by_key(|e| e.start);
@@ -115,6 +122,11 @@ impl Schedule {
         id.split_once('-')
             .filter(|(version, _)| version.parse::<u128>().ok() == Some(self.version))
             .and_then(|(_, index)| self.events.get(index.parse::<usize>().ok()?))
-            .ok_or_else(|| RpcError::new("Calendar changed. Search again."))
+            .ok_or_else(|| {
+                RpcError::new(tr(
+                    "Calendar changed. Search again.",
+                    "Календарь изменился. Повторите поиск.",
+                ))
+            })
     }
 }

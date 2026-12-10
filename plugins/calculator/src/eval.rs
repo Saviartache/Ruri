@@ -8,7 +8,10 @@ pub fn calculate(input: &str, base: f64, colors: bool) -> Option<String> {
         return color(&input);
     }
     let input = input.replace('×', "*").replace('÷', "/").replace(',', ".");
-    let (expr, unit) = input.split_once(" to ").unwrap_or((&input, ""));
+    let (expr, unit) = input
+        .split_once(" to ")
+        .or_else(|| input.split_once(" в "))
+        .unwrap_or((&input, ""));
     let expr = expr.trim();
     for from in ["rem", "em", "px"] {
         if let Some(value) = expr.strip_suffix(from) {

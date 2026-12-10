@@ -43,6 +43,12 @@ fn ranks_exact_prefix_and_substring_and_preserves_identity_across_rebuilds() {
     assert_eq!(results.len(), 3);
     assert_eq!(results[0].title, "Код");
     assert_eq!(results[0].actions[0].id, "open");
+    let (label, action) = match ruri_plugin_sdk::language() {
+        ruri_plugin_sdk::Language::En => ("Application", "Open"),
+        ruri_plugin_sdk::Language::Ru => ("Приложение", "Открыть"),
+    };
+    assert_eq!(results[0].actions[0].title, action);
+    assert_eq!(results[0].subtitle, format!("{label} · {}", path.display()));
     assert_eq!(results[1].title, "Кодекс");
     assert!(results[0].score > results[1].score && results[1].score > results[2].score);
     assert_eq!(apps.search("код", 1).len(), 1);

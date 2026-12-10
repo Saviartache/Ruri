@@ -1,7 +1,7 @@
 use crate::geometry::Rect;
 use crate::layouts::{Catalog, Entry, decode};
 use crate::native::Desktop;
-use ruri_plugin_sdk::{Action, Field, Invocation, Kind, Outcome, RpcError, Settings, View};
+use ruri_plugin_sdk::{Action, Field, Invocation, Kind, Outcome, RpcError, Settings, View, tr};
 
 fn field(id: &str, title: &str, kind: Kind, default: impl ToString) -> Field {
     Field {
@@ -14,30 +14,41 @@ fn field(id: &str, title: &str, kind: Kind, default: impl ToString) -> Field {
     }
 }
 
-pub(super) fn open(desktop: &Desktop, call: Invocation) -> Result<Outcome, RpcError> {
-    let name = field("name", "Name", Kind::Text, "");
+pub(super) fn open(desktop: Option<&Desktop>, call: Invocation) -> Result<Outcome, RpcError> {
+    let name = field("name", tr("Name", "Название"), Kind::Text, "");
     let (title, fields) = match call.action_id.as_str() {
         "create" => (
-            "Create Window Command",
+            tr("Create Window Command", "Создать команду для окна"),
             vec![
                 name,
-                field("x", "Left · %", Kind::Number, 0),
-                field("y", "Top · %", Kind::Number, 0),
-                field("w", "Width · %", Kind::Number, 50),
-                field("h", "Height · %", Kind::Number, 100),
+                field("x", tr("Left · %", "Отступ слева · %"), Kind::Number, 0),
+                field("y", tr("Top · %", "Отступ сверху · %"), Kind::Number, 0),
+                field("w", tr("Width · %", "Ширина · %"), Kind::Number, 50),
+                field("h", tr("Height · %", "Высота · %"), Kind::Number, 100),
             ],
         ),
-        "capture" => ("Save Current Layout", vec![name]),
+        "capture" => (
+            tr("Save Current Layout", "Сохранить текущий макет"),
+            vec![name],
+        ),
         "layout" => {
-            let json = serde_json::to_string_pretty(&desktop.capture()?)
-                .map_err(|_| RpcError::new("Cannot encode this layout"))?;
+            let desktop = desktop.ok_or_else(super::unavailable)?;
+            let json = serde_json::to_string_pretty(&desktop.capture()?).map_err(|_| {
+                RpcError::new(tr(
+                    "Cannot encode this layout",
+                    "Не удалось преобразовать макет в JSON",
+                ))
+            })?;
             (
-                "Create Window Layout",
+                tr("Create Window Layout", "Создать макет окон"),
                 vec![
                     name,
                     field(
                         "json",
-                        "Windows · bounds in 0–10000 units, displays from 0",
+                        tr(
+                            "Windows · bounds in 0–10000 units, displays from 0",
+                            "Окна · границы от 0 до 10 000, нумерация мониторов с 0",
+                        ),
                         Kind::Multiline,
                         json,
                     ),
@@ -45,35 +56,70 @@ pub(super) fn open(desktop: &Desktop, call: Invocation) -> Result<Outcome, RpcEr
             )
         }
         "import" => (
-            "Import Commands & Layouts",
+            tr(
+                "Import Commands & Layouts",
+                "Импортировать команды и макеты",
+            ),
             vec![field(
                 "json",
-                "Ruri JSON · existing names are preserved",
+                tr(
+                    "Ruri JSON · existing names are preserved",
+                    "JSON из Ruri · существующие названия сохраняются",
+                ),
                 Kind::Multiline,
                 "",
             )],
         ),
         "move" => {
-            let r = desktop.bounds(call.target_window)?;
+            let r = desktop
+                .ok_or_else(super::unavailable)?
+                .bounds(call.target_window)?;
             (
-                "Move Window",
+                tr("Move Window", "Переместить окно"),
                 vec![
-                    field("x", "Left · screen pixels", Kind::Number, r.x),
-                    field("y", "Top · screen pixels", Kind::Number, r.y),
+                    field(
+                        "x",
+                        tr("Left · screen pixels", "Левый край · пиксели"),
+                        Kind::Number,
+                        r.x,
+                    ),
+                    field(
+                        "y",
+                        tr("Top · screen pixels", "Верхний край · пиксели"),
+                        Kind::Number,
+                        r.y,
+                    ),
                 ],
             )
         }
         "resize" => {
-            let r = desktop.bounds(call.target_window)?;
+            let r = desktop
+                .ok_or_else(super::unavailable)?
+                .bounds(call.target_window)?;
             (
-                "Resize Window",
+                tr("Resize Window", "Изменить размер окна"),
                 vec![
-                    field("w", "Width · pixels", Kind::Number, r.w),
-                    field("h", "Height · pixels", Kind::Number, r.h),
+                    field(
+                        "w",
+                        tr("Width · pixels", "Ширина · пиксели"),
+                        Kind::Number,
+                        r.w,
+                    ),
+                    field(
+                        "h",
+                        tr("Height · pixels", "Высота · пиксели"),
+                        Kind::Number,
+                        r.h,
+                    ),
                 ],
             )
         }
-        _ => return Err(RpcError::new("Unknown window form")),
+        _ => {
+            return Err(RpcError::new(tr(
+                "Unknown window form",
+                "Неизвестная форма окна",
+            )));
+        }
     };
     Ok(Outcome::PushView(View::Form {
         id: call.action_id,
@@ -87,7 +133,7 @@ fn number(values: &Settings, id: &str) -> Result<i32, RpcError> {
     values
         .get(id)
         .and_then(|v| v.trim().parse().ok())
-        .ok_or_else(|| RpcError::new("Enter whole numbers"))
+        .ok_or_else(|| RpcError::new(tr("Enter whole numbers", "Введите целые числа")))
 }
 
 pub(super) fn manual(desktop: &Desktop, call: &Invocation) -> Result<Rect, RpcError> {
@@ -99,18 +145,28 @@ pub(super) fn manual(desktop: &Desktop, call: &Invocation) -> Result<Rect, RpcEr
         rect.w = number(&call.values, "w")?;
         rect.h = number(&call.values, "h")?;
         if rect.w <= 0 || rect.h <= 0 {
-            return Err(RpcError::new("Dimensions must be positive"));
+            return Err(RpcError::new(tr(
+                "Dimensions must be positive",
+                "Размеры должны быть больше нуля",
+            )));
         }
     }
     Ok(rect)
 }
 
-pub(super) fn read(desktop: &Desktop, view: &str, values: &Settings) -> Result<Catalog, RpcError> {
+pub(super) fn read(
+    desktop: Option<&Desktop>,
+    view: &str,
+    values: &Settings,
+) -> Result<Catalog, RpcError> {
     let json = values.get("json").map_or("", String::as_str);
     let percent = |id| {
         let n = number(values, id)?;
         if !(0..=100).contains(&n) {
-            return Err(RpcError::new("Percentages must be between 0 and 100"));
+            return Err(RpcError::new(tr(
+                "Percentages must be between 0 and 100",
+                "Укажите процент от 0 до 100",
+            )));
         }
         Ok(n * 100)
     };
@@ -122,12 +178,19 @@ pub(super) fn read(desktop: &Desktop, view: &str, values: &Settings) -> Result<C
             w: percent("w")?,
             h: percent("h")?,
         }),
-        "capture" => Entry::Layout(desktop.capture()?),
-        "layout" => Entry::Layout(
-            serde_json::from_str(json)
-                .map_err(|_| RpcError::new("Invalid JSON list of windows"))?,
-        ),
-        _ => return Err(RpcError::new("Unknown layout form")),
+        "capture" => Entry::Layout(desktop.ok_or_else(super::unavailable)?.capture()?),
+        "layout" => Entry::Layout(serde_json::from_str(json).map_err(|_| {
+            RpcError::new(tr(
+                "Invalid JSON list of windows",
+                "Неверный формат списка окон в JSON",
+            ))
+        })?),
+        _ => {
+            return Err(RpcError::new(tr(
+                "Unknown layout form",
+                "Неизвестная форма макета",
+            )));
+        }
     };
     let name = values.get("name").map_or("", String::as_str).trim();
     Ok(Catalog::from([(name.to_owned(), entry)]))

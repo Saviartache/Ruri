@@ -1,6 +1,28 @@
 use super::*;
 
 #[test]
+fn localized_rules_keep_hotkey_values_and_user_paths_intact() {
+    let mut options = Options::parse(&Settings::from([
+        ("start_menu".into(), "false".into()),
+        ("hotkey_action".into(), "Toggle visibility".into()),
+    ]))
+    .unwrap();
+    options.minutes = 15;
+    options.executables.push("Мои программы/Launch.exe".into());
+    let View::Detail { fields, .. } = rules(&options) else {
+        panic!("expected application rule details");
+    };
+    let expected = match language() {
+        Language::En => ("After 15 minutes", "0 · Toggle visibility"),
+        Language::Ru => ("Через 15 мин", "0 · Показать или скрыть"),
+    };
+    assert!(matches!(&fields[0].1, Value::Text(value) if value == expected.0));
+    assert!(matches!(&fields[1].1, Value::List(paths) if paths == &["Мои программы/Launch.exe"]));
+    assert!(matches!(&fields[3].1, Value::Text(value) if value == expected.1));
+    assert_eq!(options.action, "Toggle visibility");
+}
+
+#[test]
 fn windows_manifest_and_default_settings_are_safe() {
     let manifest: ruri_plugin_sdk::Manifest =
         serde_json::from_slice(include_bytes!("../../manifest.json")).unwrap();

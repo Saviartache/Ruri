@@ -2,7 +2,7 @@ use crate::conference;
 use jiff::Timestamp;
 use jiff::civil::{Date, DateTime};
 use jiff::tz::TimeZone;
-use ruri_plugin_sdk::RpcError;
+use ruri_plugin_sdk::{RpcError, tr};
 use url::Url;
 
 pub(super) const MAX_EVENTS: usize = 4096;
@@ -144,7 +144,7 @@ impl Pending {
             end,
             all_day: day.is_some(),
             name: if self.name.trim().is_empty() {
-                "Untitled event".into()
+                tr("Untitled event", "Событие без названия").into()
             } else {
                 self.name
             },
@@ -155,7 +155,12 @@ impl Pending {
 }
 
 pub(super) fn parse(text: &str, local: &TimeZone) -> Result<Vec<Event>, RpcError> {
-    let invalid = || RpcError::new("Invalid or oversized iCalendar data");
+    let invalid = || {
+        RpcError::new(tr(
+            "Invalid or oversized iCalendar data",
+            "Некорректные данные iCalendar или превышен лимит размера",
+        ))
+    };
     let mut lines = text.trim_start_matches('\u{feff}').lines().peekable();
     if !lines
         .next()

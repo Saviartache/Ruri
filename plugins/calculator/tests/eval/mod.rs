@@ -11,6 +11,7 @@ fn precedence_units_and_input_limits() {
         ("0,1 + 0.2", "0.3"),
         ("1.5rem", "24 px"),
         ("48 px to em", "3 em"),
+        ("48 px в em", "3 em"),
         ("#abc", "rgb(170, 187, 204)"),
         ("rgb(0, 5, 255)", "#0005FF"),
     ] {

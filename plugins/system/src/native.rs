@@ -1,4 +1,4 @@
-use ruri_plugin_sdk::{Outcome, RpcError};
+use ruri_plugin_sdk::{Outcome, RpcError, tr};
 use std::ptr::{null, null_mut};
 use windows_sys::Win32::Foundation::HWND;
 use windows_sys::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
@@ -11,6 +11,13 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 use windows_sys::core::w;
 
 mod disks;
+
+fn missing_window() -> RpcError {
+    RpcError::new(tr(
+        "Select a window before opening Ruri",
+        "Выберите окно перед открытием Ruri",
+    ))
+}
 
 pub(super) fn dispatch(id: &str, target: Option<u64>) -> Result<Outcome, RpcError> {
     let ok = match id {
@@ -35,18 +42,26 @@ pub(super) fn dispatch(id: &str, target: Option<u64>) -> Result<Outcome, RpcErro
         "volume_up" => keys(&[VK_VOLUME_UP]),
         "notifications" => keys(&[VK_LWIN, VK_N]),
         "clipboard" | "snap_layouts" => {
-            let hwnd =
-                target.ok_or_else(|| RpcError::new("Select a window before opening Ruri"))?;
+            let hwnd = target.ok_or_else(missing_window)?;
             let key = if id == "clipboard" { VK_V } else { VK_Z };
             send_keys(&[VK_LWIN, key], hwnd as HWND)
         }
         "task_view" => keys(&[VK_LWIN, VK_TAB]),
         "next_desktop" => keys(&[VK_LWIN, VK_CONTROL, VK_RIGHT]),
         "previous_desktop" => keys(&[VK_LWIN, VK_CONTROL, VK_LEFT]),
-        _ => return Err(RpcError::new("Unknown system action")),
+        _ => {
+            return Err(RpcError::new(tr(
+                "Unknown system action",
+                "Неизвестное системное действие",
+            )));
+        }
     };
-    ok.then_some(Outcome::None)
-        .ok_or_else(|| RpcError::new("Windows could not complete the system action"))
+    ok.then_some(Outcome::None).ok_or_else(|| {
+        RpcError::new(tr(
+            "Windows could not complete the system action",
+            "Windows не удалось выполнить системное действие",
+        ))
+    })
 }
 
 fn open(uri: *const u16) -> bool {
@@ -110,11 +125,14 @@ fn send_keys(chord: &[VIRTUAL_KEY], target: HWND) -> bool {
 
 fn minimize_others(keep: HWND) -> Result<bool, RpcError> {
     if keep.is_null() || unsafe { IsWindowVisible(keep) == 0 || keep == GetShellWindow() } {
-        return Err(RpcError::new("Select a window before opening Ruri"));
+        return Err(missing_window());
     }
     let root = unsafe { GetAncestor(keep, GA_ROOTOWNER) };
     if root.is_null() || root == unsafe { GetShellWindow() } {
-        return Err(RpcError::new("Select an application window first"));
+        return Err(RpcError::new(tr(
+            "Select an application window first",
+            "Сначала выберите окно приложения",
+        )));
     }
     Ok(unsafe { EnumWindows(Some(minimize), root as isize) != 0 })
 }

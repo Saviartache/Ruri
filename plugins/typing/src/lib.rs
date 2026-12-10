@@ -26,9 +26,10 @@ fn exercises(settings: &Settings) -> Result<Vec<String>, RpcError> {
             continue;
         }
         if line.chars().count() > 200 || line.contains(char::is_control) || samples.len() >= 48 {
-            return Err(RpcError::new(
+            return Err(RpcError::new(tr(
                 "Use up to 48 lines of 200 printable characters",
-            ));
+                "Допускается до 48 строк по 200 печатных символов",
+            )));
         }
         samples.push(line.into());
     }
@@ -48,7 +49,8 @@ impl Plugin for Typing {
         *self
             .0
             .write()
-            .map_err(|_| RpcError::new("Practice unavailable"))? = exercises(&settings)?;
+            .map_err(|_| RpcError::new(tr("Practice unavailable", "Тренировка недоступна")))? =
+            exercises(&settings)?;
         Ok(())
     }
 
@@ -58,12 +60,15 @@ impl Plugin for Typing {
 
     async fn invoke(&self, method: Method) -> Result<Outcome, RpcError> {
         if !matches!(method, Method::CommandExecute(c) if c.action_id == "start") {
-            return Err(RpcError::new("Unknown practice command"));
+            return Err(RpcError::new(tr(
+                "Unknown practice command",
+                "Неизвестная команда тренировки",
+            )));
         }
         let samples = self
             .0
             .read()
-            .map_err(|_| RpcError::new("Practice unavailable"))?;
+            .map_err(|_| RpcError::new(tr("Practice unavailable", "Тренировка недоступна")))?;
         Ok(Outcome::Practice(samples.clone()))
     }
 
@@ -75,3 +80,7 @@ pub fn run() -> std::io::Result<()> {
 }
 
 ruri_plugin_sdk::export_plugin!(run, "../manifest.json");
+
+#[cfg(test)]
+#[path = "../tests/exercises/mod.rs"]
+mod tests;

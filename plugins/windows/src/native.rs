@@ -4,7 +4,7 @@ mod window;
 use crate::geometry::{Options, Rect};
 use crate::layouts::{Entry, Slot, UNITS};
 use display::{Display, Dpi};
-use ruri_plugin_sdk::{Outcome, RpcError};
+use ruri_plugin_sdk::{Language, Outcome, RpcError, language, tr};
 use window::{History, Window};
 use windows_sys::Win32::Foundation::HWND;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
@@ -34,7 +34,10 @@ impl Desktop {
         let mut handles = Vec::with_capacity(64);
         let data = (&mut handles as *mut Vec<HWND>) as isize;
         if unsafe { EnumWindows(Some(collect), data) } == 0 {
-            return Err(RpcError::new("Cannot list Windows applications"));
+            return Err(RpcError::new(tr(
+                "Cannot list Windows applications",
+                "Не удалось получить список приложений Windows",
+            )));
         }
         Ok(handles
             .into_iter()
@@ -46,7 +49,10 @@ impl Desktop {
     pub fn capture(&self) -> Result<Vec<Slot>, RpcError> {
         let windows = self.windows()?;
         if !(1..=64).contains(&windows.len()) {
-            return Err(RpcError::new("A layout requires 1 to 64 visible windows"));
+            return Err(RpcError::new(tr(
+                "A layout requires 1 to 64 visible windows",
+                "Для макета требуется от 1 до 64 видимых окон",
+            )));
         }
         Ok(windows
             .into_iter()
@@ -117,10 +123,12 @@ impl Desktop {
             }
         }
         if applied != slots.len() {
-            return Ok(Outcome::Notification(format!(
-                "Applied {applied} of {} windows · others unavailable",
-                slots.len()
-            )));
+            let total = slots.len();
+            return Ok(Outcome::Notification(if language() == Language::Ru {
+                format!("Макет применён к {applied} из {total} окон · остальные недоступны")
+            } else {
+                format!("Applied {applied} of {total} windows · others unavailable")
+            }));
         }
         Ok(Outcome::None)
     }
@@ -150,7 +158,10 @@ impl Desktop {
             "next_display" | "previous_display" => {
                 let count = self.displays.len();
                 if count < 2 {
-                    return Err(RpcError::new("Connect another display first"));
+                    return Err(RpcError::new(tr(
+                        "Connect another display first",
+                        "Сначала подключите ещё один монитор",
+                    )));
                 }
                 let delta = if id == "next_display" { 1 } else { count - 1 };
                 let other = &self.displays[(w.display + delta) % count];
@@ -160,7 +171,9 @@ impl Desktop {
                 let area = manager
                     .options
                     .place(id, screen.area, w.bounds)
-                    .ok_or_else(|| RpcError::new("Unknown window action"))?;
+                    .ok_or_else(|| {
+                        RpcError::new(tr("Unknown window action", "Неизвестное действие с окном"))
+                    })?;
                 history.apply(&w, Some(area))?;
             }
         }

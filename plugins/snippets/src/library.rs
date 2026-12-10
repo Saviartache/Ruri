@@ -1,4 +1,4 @@
-use ruri_plugin_sdk::{Action, HostOperation, Icon, Outcome, RpcError, SearchResult, Settings};
+use ruri_plugin_sdk::{Action, HostOperation, Icon, Outcome, RpcError, SearchResult, Settings, tr};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 
@@ -58,7 +58,10 @@ impl Snippet {
             || self.text.len() > 64 * 1024
             || self.text.contains('\0')
         {
-            return Err(RpcError::new("Check the snippet name, keyword and text"));
+            return Err(RpcError::new(tr(
+                "Check the snippet name, keyword and text",
+                "Проверьте название, ключевое слово и текст сниппета",
+            )));
         }
         Ok(())
     }
@@ -84,13 +87,19 @@ impl Library {
         if entries.len() + self.items.len() > MAX_ITEMS
             || self.serial.checked_add(entries.len() as u64).is_none()
         {
-            return Err(RpcError::new("Snippet library is full"));
+            return Err(RpcError::new(tr(
+                "Snippet library is full",
+                "Библиотека сниппетов заполнена",
+            )));
         }
         let mut keywords = HashSet::new();
         for item in self.items.values().chain(&entries) {
             item.validate()?;
             if !item.keyword.is_empty() && !keywords.insert(item.keyword.to_lowercase()) {
-                return Err(RpcError::new("Each keyword must be unique"));
+                return Err(RpcError::new(tr(
+                    "Each keyword must be unique",
+                    "Ключевые слова не должны повторяться",
+                )));
             }
         }
         for item in entries {
@@ -122,12 +131,18 @@ impl Library {
             .take(limit.min(50))
             .map(|(score, id, item, prefix)| {
                 let mut actions = vec![
-                    Action::new("paste", "Paste into previous app"),
-                    Action::new("copy", "Copy"),
-                    Action::new("edit", "Edit snippet"),
+                    Action::new(
+                        "paste",
+                        tr(
+                            "Paste into previous app",
+                            "Вставить в предыдущее приложение",
+                        ),
+                    ),
+                    Action::new("copy", tr("Copy", "Копировать")),
+                    Action::new("edit", tr("Edit snippet", "Изменить сниппет")),
                     Action {
                         id: "delete".into(),
-                        title: "Delete snippet".into(),
+                        title: tr("Delete snippet", "Удалить сниппет").into(),
                         confirm: options.confirm,
                     },
                 ];
@@ -142,7 +157,7 @@ impl Library {
                     score,
                     actions,
                     metadata: None,
-                    group: Some("Snippets".into()),
+                    group: Some(tr("Snippets", "Сниппеты").into()),
                 }
             })
             .collect()
@@ -151,7 +166,12 @@ impl Library {
     pub fn resolve(&self, key: &str) -> Result<(u64, &Snippet), RpcError> {
         let id = key.split(':').next().and_then(|v| v.parse().ok());
         id.and_then(|id| self.items.get(&id).map(|item| (id, item)))
-            .ok_or_else(|| RpcError::new("Snippet changed. Search again."))
+            .ok_or_else(|| {
+                RpcError::new(tr(
+                    "Snippet changed. Search again.",
+                    "Сниппет изменился. Повторите поиск.",
+                ))
+            })
     }
 
     pub fn activate(&self, key: &str, action: &str) -> Result<Outcome, RpcError> {
@@ -161,7 +181,12 @@ impl Library {
         let op = match action {
             "copy" => HostOperation::Copy(value),
             "paste" => HostOperation::Paste(value),
-            _ => return Err(RpcError::new("Unknown snippet action")),
+            _ => {
+                return Err(RpcError::new(tr(
+                    "Unknown snippet action",
+                    "Неизвестное действие со сниппетом",
+                )));
+            }
         };
         Ok(Outcome::HostOperation(op))
     }

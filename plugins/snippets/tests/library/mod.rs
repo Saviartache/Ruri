@@ -10,6 +10,32 @@ fn snippet(keyword: &str, text: &str) -> Snippet {
 }
 
 #[test]
+fn editor_localizes_labels_without_translating_the_snippet() {
+    use ruri_plugin_sdk::{Language, View, language};
+    let item = snippet("copy", "Copy");
+    let Outcome::PushView(View::Form {
+        id,
+        title,
+        fields,
+        actions,
+    }) = crate::forms::editor(Some((7, &item)))
+    else {
+        panic!("missing editor");
+    };
+    let (heading, label, save) = match language() {
+        Language::En => ("Edit Snippet", "Text", "Save snippet"),
+        Language::Ru => ("Изменить сниппет", "Текст", "Сохранить сниппет"),
+    };
+    assert_eq!(id, "edit:7");
+    assert_eq!(title, heading);
+    assert_eq!(fields[2].id, "text");
+    assert_eq!(fields[2].title, label);
+    assert_eq!(fields[2].default, "Copy");
+    assert_eq!(actions[0].id, "save");
+    assert_eq!(actions[0].title, save);
+}
+
+#[test]
 fn import_is_atomic_and_rejects_case_insensitive_collisions() {
     let mut library = Library::default();
     library.append(vec![snippet("оф", "А")]).unwrap();

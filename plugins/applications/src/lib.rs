@@ -9,8 +9,8 @@ mod windows;
 use notify::{Config, RecommendedWatcher, RecursiveMode, Watcher};
 use ruri_app_catalog::Applications;
 use ruri_plugin_sdk::{
-    HostOperation, Method, NativePath, Outcome, Output, Plugin, RpcError, Search, SearchResult,
-    Settings, Value, View,
+    HostOperation, Language, Method, NativePath, Outcome, Output, Plugin, RpcError, Search,
+    SearchResult, Settings, Value, View, language, tr,
 };
 use settings::Options;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -87,42 +87,21 @@ impl State {
         match method {
             Method::CommandExecute(call) if call.action_id == "refresh" => {
                 self.rebuild();
-                Ok(Outcome::Notification("Applications refreshed".into()))
+                Ok(Outcome::Notification(
+                    tr("Applications refreshed", "Список приложений обновлён").into(),
+                ))
             }
             Method::CommandExecute(call) if call.action_id == "auto_quit" => {
-                let opts = &self.options;
-                let status = if opts.minutes == 0 {
-                    "Off".into()
-                } else {
-                    format!("After {} minutes", opts.minutes)
-                };
-                let paths = opts
-                    .executables
-                    .iter()
-                    .map(|p| p.display().to_string())
-                    .collect();
-                Ok(Outcome::PushView(View::Detail {
-                    id: "rules".into(),
-                    title: "Auto Quit".into(),
-                    fields: vec![
-                        ("Close inactive windows".into(), Value::Text(status)),
-                        ("Applications".into(), Value::List(paths)),
-                        (
-                            "Edit rules".into(),
-                            Value::Text("Settings → Plugins → Applications".into()),
-                        ),
-                        (
-                            "Launch shortcuts".into(),
-                            Value::Text(format!("{} · {}", opts.shortcuts.len(), opts.action)),
-                        ),
-                    ],
-                    actions: vec![],
-                }))
+                Ok(Outcome::PushView(rules(&self.options)))
             }
             #[cfg(windows)]
             Method::CommandExecute(call) if call.action_id == "uninstall" => {
-                open::that("ms-settings:appsfeatures")
-                    .map_err(|_| RpcError::new("Cannot open Installed apps"))?;
+                open::that("ms-settings:appsfeatures").map_err(|_| {
+                    RpcError::new(tr(
+                        "Cannot open Installed apps",
+                        "Не удалось открыть список установленных приложений",
+                    ))
+                })?;
                 Ok(Outcome::None)
             }
             Method::ActionExecute(call) => {
@@ -130,18 +109,80 @@ impl State {
                     .result_id
                     .as_deref()
                     .and_then(|id| self.apps.resolve(id))
-                    .ok_or_else(|| RpcError::new("This application is no longer available"))?;
+                    .ok_or_else(|| {
+                        RpcError::new(tr(
+                            "This application is no longer available",
+                            "Это приложение больше недоступно",
+                        ))
+                    })?;
                 let op = match call.action_id.as_str() {
                     "open" => HostOperation::OpenPath(NativePath::from_path(path)),
                     "reveal" => HostOperation::RevealPath(NativePath::from_path(path)),
                     "copy" => HostOperation::Copy(path.display().to_string()),
-                    _ => return Err(RpcError::new("Unknown application action")),
+                    _ => {
+                        return Err(RpcError::new(tr(
+                            "Unknown application action",
+                            "Неизвестное действие с приложением",
+                        )));
+                    }
                 };
                 Ok(Outcome::HostOperation(op))
             }
-            _ => Err(RpcError::new("Unsupported application command")),
+            _ => Err(RpcError::new(tr(
+                "Unsupported application command",
+                "Команда для приложения не поддерживается",
+            ))),
         }
     }
+}
+
+fn rules(opts: &Options) -> View {
+    let status = match (opts.minutes, language()) {
+        (0, _) => tr("Off", "Отключено").into(),
+        (minutes, Language::Ru) => format!("Через {minutes} мин"),
+        (minutes, _) => format!("After {minutes} minutes"),
+    };
+    let action = match opts.action.as_str() {
+        "Activate" => tr("Activate", "Активировать"),
+        "Launch" => tr("Launch", "Запустить"),
+        "Toggle visibility" => tr("Toggle visibility", "Показать или скрыть"),
+        other => other,
+    };
+    let paths = opts
+        .executables
+        .iter()
+        .map(|p| p.display().to_string())
+        .collect();
+    View::Detail {
+        id: "rules".into(),
+        title: tr("Auto Quit", "Автозакрытие").into(),
+        fields: vec![
+            (
+                tr("Close inactive windows", "Закрывать неактивные окна").into(),
+                Value::Text(status),
+            ),
+            (tr("Applications", "Приложения").into(), Value::List(paths)),
+            (
+                tr("Edit rules", "Изменить правила").into(),
+                Value::Text(
+                    tr(
+                        "Settings → Plugins → Applications",
+                        "Настройки → Плагины → Приложения",
+                    )
+                    .into(),
+                ),
+            ),
+            (
+                tr("Launch shortcuts", "Сочетания клавиш для запуска").into(),
+                Value::Text(format!("{} · {action}", opts.shortcuts.len())),
+            ),
+        ],
+        actions: vec![],
+    }
+}
+
+fn not_ready() -> RpcError {
+    RpcError::new(tr("Not ready", "Плагин ещё не готов"))
 }
 
 impl Launcher {
@@ -153,11 +194,16 @@ impl Launcher {
         tokio::task::spawn_blocking(move || {
             let mut slot = state
                 .lock()
-                .map_err(|_| RpcError::new("Launcher unavailable"))?;
+                .map_err(|_| RpcError::new(tr("Launcher unavailable", "Запуск недоступен")))?;
             op(&mut slot)
         })
         .await
-        .map_err(|_| RpcError::new("Application worker interrupted"))?
+        .map_err(|_| {
+            RpcError::new(tr(
+                "Application worker interrupted",
+                "Работа плагина приложений прервана",
+            ))
+        })?
     }
 }
 
@@ -174,7 +220,7 @@ impl Plugin for Launcher {
     async fn search(&self, search: Search, output: Output) -> Result<Outcome, RpcError> {
         let (items, watching) = self
             .blocking(move |slot| {
-                let state = slot.as_mut().ok_or_else(|| RpcError::new("Not ready"))?;
+                let state = slot.as_mut().ok_or_else(not_ready)?;
                 Ok((
                     state.search(&search.query, search.limit),
                     state.watcher.is_some(),
@@ -187,19 +233,19 @@ impl Plugin for Launcher {
         }
         if !watching {
             return Ok(Outcome::Notification(
-                "Use Refresh Applications to update the catalogue".into(),
+                tr(
+                    "Use Refresh Applications to update the catalogue",
+                    "Для обновления каталога выберите «Обновить список приложений»",
+                )
+                .into(),
             ));
         }
         Ok(Outcome::None)
     }
 
     async fn invoke(&self, method: Method) -> Result<Outcome, RpcError> {
-        self.blocking(move |slot| {
-            slot.as_mut()
-                .ok_or_else(|| RpcError::new("Not ready"))?
-                .invoke(method)
-        })
-        .await
+        self.blocking(move |slot| slot.as_mut().ok_or_else(not_ready)?.invoke(method))
+            .await
     }
 
     async fn shutdown(&self) {
@@ -211,7 +257,13 @@ impl Plugin for Launcher {
             .await
             .is_err()
         {
-            eprintln!("Application shutdown failed");
+            eprintln!(
+                "{}",
+                tr(
+                    "Application shutdown failed",
+                    "Ошибка завершения работы плагина приложений"
+                )
+            );
         }
     }
 }

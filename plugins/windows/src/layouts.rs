@@ -1,5 +1,5 @@
 use crate::geometry::Rect;
-use ruri_plugin_sdk::RpcError;
+use ruri_plugin_sdk::{RpcError, tr};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -46,31 +46,52 @@ fn valid(entry: &Entry) -> bool {
 
 pub(crate) fn merge(items: &mut Catalog, additional: Catalog) -> Result<(), RpcError> {
     if additional.is_empty() || items.len() + additional.len() > 64 {
-        return Err(RpcError::new(
+        return Err(RpcError::new(tr(
             "Provide 1 to 64 commands and layouts in total",
-        ));
+            "Общее число команд и макетов должно быть от 1 до 64",
+        )));
     }
     for (name, entry) in &additional {
         if name.trim().is_empty() || name.len() > 96 || name.contains(char::is_control) {
-            return Err(RpcError::new("Enter a short, non-empty name"));
+            return Err(RpcError::new(tr(
+                "Enter a short, non-empty name",
+                "Введите короткое непустое название",
+            )));
         }
         if items.contains_key(name) {
-            return Err(RpcError::new("A saved entry already has that name"));
+            return Err(RpcError::new(tr(
+                "A saved entry already has that name",
+                "Запись с таким названием уже существует",
+            )));
         }
         if !valid(entry) {
-            return Err(RpcError::new("Invalid layout or window bounds"));
+            return Err(RpcError::new(tr(
+                "Invalid layout or window bounds",
+                "Неверный макет или границы окна",
+            )));
         }
     }
     items.extend(additional);
     Ok(())
 }
 
+fn too_large() -> RpcError {
+    RpcError::new(tr(
+        "Window layouts exceed 64 KiB",
+        "Размер макетов окон превышает 64 КиБ",
+    ))
+}
+
 pub(crate) fn decode(bytes: &[u8]) -> Result<Catalog, RpcError> {
     if bytes.len() > LIMIT {
-        return Err(RpcError::new("Window layouts exceed 64 KiB"));
+        return Err(too_large());
     }
-    let data: Catalog =
-        serde_json::from_slice(bytes).map_err(|_| RpcError::new("Invalid Ruri layout JSON"))?;
+    let data: Catalog = serde_json::from_slice(bytes).map_err(|_| {
+        RpcError::new(tr(
+            "Invalid Ruri layout JSON",
+            "Неверный формат JSON для макета Ruri",
+        ))
+    })?;
     let mut items = Catalog::new();
     if !data.is_empty() {
         merge(&mut items, data)?;
@@ -86,18 +107,31 @@ pub(crate) mod storage {
     pub fn load() -> Result<Catalog, RpcError> {
         PrivateFile::Windows
             .load()
-            .map_err(|_| RpcError::new("Cannot read window layouts"))?
+            .map_err(|_| {
+                RpcError::new(tr(
+                    "Cannot read window layouts",
+                    "Не удалось прочитать макеты окон",
+                ))
+            })?
             .map_or_else(|| Ok(Catalog::new()), |bytes| decode(&bytes))
     }
 
     pub fn save(items: &Catalog) -> Result<(), RpcError> {
-        let data = serde_json::to_vec(items).map_err(|_| RpcError::new("Cannot encode layouts"))?;
+        let data = serde_json::to_vec(items).map_err(|_| {
+            RpcError::new(tr(
+                "Cannot encode layouts",
+                "Не удалось преобразовать макеты в JSON",
+            ))
+        })?;
         if data.len() > LIMIT {
-            return Err(RpcError::new("Window layouts exceed 64 KiB"));
+            return Err(too_large());
         }
-        PrivateFile::Windows
-            .save(&data)
-            .map_err(|_| RpcError::new("Cannot save window layouts"))
+        PrivateFile::Windows.save(&data).map_err(|_| {
+            RpcError::new(tr(
+                "Cannot save window layouts",
+                "Не удалось сохранить макеты окон",
+            ))
+        })
     }
 }
 
