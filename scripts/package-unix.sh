@@ -24,12 +24,6 @@ case "$OSTYPE" in
         plutil -lint "$contents/Info.plist"
         codesign --force --sign - "$contents/MacOS/ruri-files" "$stage/Ruri.app"
         codesign --verify --deep --strict "$stage/Ruri.app"
-        zip -qjX "$stage/Ruri-icons.zip" assets/icon.svg assets/tray.svg \
-            "$icons/icon.png" "$icons/icon.ico" "$contents/Resources/ruri.icns" \
-            "$icons/tray.png" "$icons/tray-contrast.png"
-        unzip -tq "$stage/Ruri-icons.zip"
-        mkdir -p dist
-        mv "$stage/Ruri-icons.zip" dist/
         ln -s Ruri.app/Contents/MacOS/ruri "$stage/ruri"
         ln -s Ruri.app/Contents/MacOS/ruri-files "$stage/ruri-files"
         resources=(Ruri.app)
