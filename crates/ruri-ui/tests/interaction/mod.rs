@@ -4,6 +4,7 @@ use ruri_core::session::Page;
 use ruri_protocol::{Action, Field, Kind, Outcome, Response, View};
 
 mod focus;
+mod notices;
 
 fn app() -> App {
     App::new(PathBuf::new(), Config::default(), Vec::new())
@@ -49,7 +50,9 @@ fn theme_write_is_serialized_and_failure_restores_the_saved_theme() {
     assert!(!app.config.dark);
     let _ = app.update(Message::ThemeSaved(Err("write failed".into())));
     assert!(app.config.dark);
-    assert_eq!(app.notice, "write failed");
+    let notice = app.notice.current.as_ref().unwrap();
+    assert_eq!(notice.text, "write failed");
+    assert_eq!(notice.status, NeonStatus::Error);
     assert!(!app.saving());
 }
 
@@ -153,5 +156,5 @@ fn dismissed_confirmation_and_late_reply_cannot_navigate() {
             result: Outcome::Notification("stale".into()),
         },
     });
-    assert!(app.notice.is_empty());
+    assert!(app.notice.current.is_none());
 }

@@ -12,7 +12,8 @@ fn first_result() -> Task<Message> {
 impl App {
     pub(super) fn send(&mut self, command: Instruction) -> bool {
         if self.engine.try_send(command).is_err() {
-            self.notice = "Engine busy. Try again.".into();
+            self.notice
+                .show(NeonStatus::Error, "Engine busy. Try again.");
             return false;
         }
         true
@@ -40,7 +41,8 @@ impl App {
                 message,
             } => {
                 if id == 0 || self.finish(&plugin, id) {
-                    self.notice = format!("{plugin} · {message}");
+                    self.notice
+                        .show(NeonStatus::Error, format!("{plugin} · {message}"));
                 }
                 return Task::none();
             }
@@ -64,16 +66,16 @@ impl App {
                 request_id,
                 message,
             } if self.active(&plugin, request_id) => {
-                self.notice = message;
+                self.notice.show(NeonStatus::Info, message);
             }
             Response::Failure { id, error } if self.finish(&plugin, id) => {
-                self.notice = error.message;
+                self.notice.show(NeonStatus::Error, error.message);
             }
             Response::Success { id, result } if self.active(&plugin, id) => {
                 if id == self.session.search.generation {
                     self.finish_search(&plugin);
                     if let Outcome::Notification(text) = result {
-                        self.notice = text;
+                        self.notice.show(NeonStatus::Info, text);
                     }
                 } else if let Some((_, _, call)) = self.pending.take() {
                     return self.outcome(plugin, call, result);
@@ -109,7 +111,7 @@ impl App {
         let update = matches!(result, Outcome::UpdateView(_));
         match result {
             Outcome::None | Outcome::Ready { .. } => {}
-            Outcome::Notification(text) => self.notice = text,
+            Outcome::Notification(text) => self.notice.show(NeonStatus::Info, text),
             Outcome::RequestConfirmation { message, action_id } => {
                 call.action_id = action_id;
                 self.confirmation = Some((message, plugin, Method::ActionExecute(call)));
@@ -123,7 +125,7 @@ impl App {
                         .last()
                         .is_none_or(|p| p.view.id() != view.id())
                 {
-                    self.notice = "Invalid view update".into();
+                    self.notice.show(NeonStatus::Error, "Invalid view update");
                     return Task::none();
                 }
                 if update
@@ -144,7 +146,8 @@ impl App {
                     self.editors.pop();
                 }
                 if self.session.pages.len() >= 16 {
-                    self.notice = "Navigation limit reached".into();
+                    self.notice
+                        .show(NeonStatus::Warning, "Navigation limit reached");
                     return Task::none();
                 }
                 let page = Page::new(plugin, view);

@@ -123,7 +123,10 @@ impl App {
             Change::Command(i, action_id) => {
                 let plugin = &self.plugins[i];
                 if !plugin.enabled || plugin.settings != draft.plugins[i].settings {
-                    self.notice = "Save settings before running this command".into();
+                    self.notice.show(
+                        NeonStatus::Warning,
+                        "Save settings before running this command",
+                    );
                 } else {
                     self.invoke(
                         plugin.manifest.id.clone(),
@@ -149,7 +152,7 @@ impl App {
         };
         for (i, p) in draft.plugins.iter().enumerate() {
             if let Some((j, e)) = fields::invalid_field(&p.manifest.settings, &p.settings) {
-                self.notice = e;
+                self.notice.show(NeonStatus::Error, e);
                 draft.selected = Choice::Field(i, j);
                 draft.navigating = true;
                 let id = format!("{i}/{}", p.manifest.settings[j].id);
@@ -160,7 +163,7 @@ impl App {
             && let Some(integration) = self.integration.as_mut()
             && let Err(e) = integration.set_shortcut(&draft.config.shortcut)
         {
-            self.notice = e;
+            self.notice.show(NeonStatus::Error, e);
             draft.selected = Choice::Theme;
             return scroll::open().chain(operation::focus("settings-shortcut"));
         }
@@ -193,15 +196,16 @@ impl App {
         let Some(mut draft) = self.preferences.take() else {
             return Task::none();
         };
-        if let Err(e) = result {
+        if let Err(mut error) = result {
             draft.saving = false;
-            self.notice = e;
             if draft.config.shortcut != self.config.shortcut
                 && let Some(integration) = self.integration.as_mut()
                 && let Err(e) = integration.set_shortcut(&self.config.shortcut)
             {
-                self.notice.push_str(&e);
+                error.push_str(" · ");
+                error.push_str(&e);
             }
+            self.notice.show(NeonStatus::Error, error);
             self.preferences = Some(draft);
             return Task::none();
         }
@@ -215,7 +219,7 @@ impl App {
         self.cancel();
         self.editors.clear();
         self.session = Session::default();
-        self.notice = "Settings saved".into();
+        self.notice.show(NeonStatus::Success, "Settings saved");
         if reload {
             self.send(Instruction::Reload(self.plugins.clone()));
         }

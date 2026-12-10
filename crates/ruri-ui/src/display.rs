@@ -6,7 +6,7 @@ use uikit::font::{ICON_SIZE, glyph, icon};
 use uikit::layout::{Sizable, gap};
 use uikit::scrollbar;
 use uikit::tokens::type_scale;
-use uikit::widgets::{Button, Draggable, Modal, Selectable, modal};
+use uikit::widgets::{Draggable, Modal, Selectable, modal};
 use uikit::window::{Frame, frame, header, resize_grip};
 
 mod results;
@@ -58,9 +58,7 @@ impl App {
                 .into()
         } else {
             let inset = scrollbar::corner_inset(frame::RADIUS);
-            column![self.toolbar()]
-                .push((!self.notice.is_empty()).then(|| self.notice_bar()))
-                .push(self.content())
+            column![self.toolbar(), self.content()]
                 .width(Fill)
                 .height(Fill)
                 .padding(iced::padding::bottom(inset))
@@ -71,21 +69,6 @@ impl App {
             .align_right(Fill)
             .align_bottom(Fill);
         Frame::new(stack![screen, grip]).into()
-    }
-
-    fn notice_bar(&self) -> Element<'_> {
-        let label = text(&self.notice)
-            .size(type_scale::LEAD)
-            .wrapping(text::Wrapping::WordOrGlyph);
-        let notice = scrollable(container(label).padding(scrollbar::safe(gap::SM)))
-            .direction(scrollbar::vertical())
-            .style(scrollbar::style())
-            .width(Fill);
-        let close = Button::icon(glyph::CLOSE).on_press(Message::DismissNotice);
-        let line = row![container(notice).width(Fill).max_height(64), close]
-            .spacing(gap::SM)
-            .align_y(Center);
-        container(line).padding([gap::XS, gap::LG]).into()
     }
 
     fn content(&self) -> Element<'_> {

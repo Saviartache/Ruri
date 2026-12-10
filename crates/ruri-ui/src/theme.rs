@@ -40,7 +40,7 @@ impl App {
         self.saving_theme = false;
         if let Err(error) = result {
             self.config.dark = !self.config.dark;
-            self.notice = error;
+            self.notice.show(NeonStatus::Error, error);
         }
     }
 }

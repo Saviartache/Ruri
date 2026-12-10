@@ -99,7 +99,7 @@ impl App {
                 }
                 View::Form { fields, .. } => {
                     if let Err(e) = fields::validate(fields, &page.values) {
-                        self.notice = e;
+                        self.notice.show(NeonStatus::Error, e);
                         return Task::none();
                     }
                     call.values = page.values.clone();

@@ -65,7 +65,7 @@ impl App {
 
     pub(crate) fn query(&mut self, query: String) -> Task<Message> {
         if query.len() > 8192 {
-            self.notice = "Query is too long".into();
+            self.notice.show(NeonStatus::Warning, "Query is too long");
             return Task::none();
         }
         self.cancel();
@@ -108,7 +108,7 @@ impl App {
         let route = match self.session.search.route(&self.plugins, id) {
             Ok(route) => route,
             Err(error) => {
-                self.notice = error;
+                self.notice.show(NeonStatus::Error, error);
                 return Task::none();
             }
         };

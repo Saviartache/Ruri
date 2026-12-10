@@ -1,9 +1,9 @@
 use super::*;
-use iced::widget::image;
+use iced::widget::{Stack, image};
 use ruri_protocol::View;
 use std::sync::LazyLock;
 use uikit::control::CONTROL_HEIGHT;
-use uikit::widgets::{Button, ButtonVariant, TextInput};
+use uikit::widgets::{Button, ButtonVariant, Neon, TextInput};
 use uikit::window::theme_switch;
 
 impl App {
@@ -40,18 +40,17 @@ impl App {
             .align_y(Center)
             .width(Fill);
         let section = self.section();
-        let searching =
-            self.preferences.is_none() && self.menu.is_none() && self.session.pages.is_empty();
+        let searching = self.in_search() && self.menu.is_none();
         if let Some(name) = section {
             let label = text(name)
                 .size(type_scale::TITLE)
                 .wrapping(text::Wrapping::None);
             let title = container(label).max_height(CONTROL_HEIGHT).clip(true);
-            bar = bar.push(if searching {
-                title.max_width(124)
+            bar = if searching {
+                bar.push(title.max_width(124))
             } else {
-                title.width(Fill)
-            });
+                bar.push(self.status_line(title.width(Fill).center_y(CONTROL_HEIGHT)))
+            };
         }
         if searching {
             let search = &self.session.search;
@@ -60,12 +59,11 @@ impl App {
             } else {
                 "Search files, plugins and commands…"
             };
-            bar = bar.push(
-                TextInput::new(prompt, &search.query)
-                    .id("query")
-                    .size(type_scale::TITLE)
-                    .on_input(Message::Query),
-            );
+            let input = TextInput::new(prompt, &search.query)
+                .id("query")
+                .size(type_scale::TITLE)
+                .on_input(Message::Query);
+            bar = bar.push(self.status_line(input));
         }
         if section.is_some() {
             bar = bar.push(Button::icon(glyph::ARROW_LEFT).on_press(Message::Back));
@@ -82,6 +80,16 @@ impl App {
                 .push(Button::icon(glyph::SLIDERS).on_press(Message::Control(Control::Settings)));
         }
         container(bar).padding([gap::MD, gap::LG]).into()
+    }
+
+    fn status_line<'a>(&'a self, base: impl Into<Element<'a>>) -> Element<'a> {
+        // Keep the input mounted so a notice cannot reset its cursor or selection.
+        let mut line = Stack::new().push(base).width(Fill).height(CONTROL_HEIGHT);
+        if let Some(notice) = &self.notice.current {
+            line =
+                line.push(Neon::new(&notice.text, notice.status).on_press(Message::DismissNotice));
+        }
+        line.into()
     }
 
     fn tools<'a>(

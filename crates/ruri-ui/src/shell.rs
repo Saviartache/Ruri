@@ -96,6 +96,11 @@ impl App {
     pub(super) fn subscription(&self) -> Subscription<Message> {
         Subscription::batch([
             Subscription::run(external),
+            if self.window.visible && self.confirmation.is_none() {
+                self.notice.expiry()
+            } else {
+                Subscription::none()
+            },
             event::listen_with(|event, status, id| match event {
                 iced::Event::Window(
                     event @ (window::Event::CloseRequested
@@ -221,6 +226,7 @@ impl App {
 
     fn hide(&mut self) -> Task<Message> {
         self.cancel();
+        self.notice.clear();
         self.menu = None;
         self.confirmation = None;
         self.window.visible = false;

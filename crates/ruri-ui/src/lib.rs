@@ -2,6 +2,7 @@
 mod actions;
 mod display;
 mod fields;
+mod notice;
 mod pages;
 mod preferences;
 mod search;
@@ -24,6 +25,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use tokio::sync::mpsc;
 use uikit::iced;
+use uikit::widgets::NeonStatus;
 
 type Editors = BTreeMap<String, text_editor::Content>;
 type Element<'a> = iced::Element<'a, Message>;
@@ -55,6 +57,7 @@ enum Message {
     OpenedPath(Result<(), String>),
     Copy(String),
     DismissNotice,
+    NoticeExpired(u64),
     Drag,
     Minimize,
     Resize,
@@ -82,7 +85,7 @@ struct App {
     pending: Option<(u64, String, Invocation)>,
     confirmation: Option<(String, String, Method)>,
     menu: Option<usize>,
-    notice: String,
+    notice: notice::Notices,
 }
 
 /// Start the native event loop on the main thread after acquiring the session lease.
@@ -97,7 +100,7 @@ pub fn run(
     let mut app = App::new(config_path, config, plugins);
     app.instance = Some(instance);
     app.startup = startup;
-    app.notice = warnings.join(" · ");
+    app.notice.startup_warnings(warnings);
     launcher(app).run()
 }
 
@@ -140,7 +143,7 @@ impl App {
             pending: None,
             confirmation: None,
             menu: None,
-            notice: String::new(),
+            notice: notice::Notices::default(),
         }
     }
 
@@ -157,13 +160,11 @@ impl App {
         if std::env::var_os("RURI_PROFILE").is_some() {
             eprintln!("platform_warnings={}", warnings.len());
         }
-        for warning in warnings {
-            self.notice.push_str(&format!(" {warning}"));
-        }
+        self.notice.startup_warnings(warnings);
         let receiver = self.receiver.take().expect("unique engine receiver");
         let runner = engine::run(self.plugins.clone(), receiver, output);
         if let Err(e) = self.session.search.route(&self.plugins, self.next_id) {
-            self.notice = e;
+            self.notice.show(NeonStatus::Error, e);
         }
         Task::batch([
             Task::perform(instance.serve(controls), |r| match r {
@@ -220,9 +221,21 @@ impl App {
             Message::SwitchTheme => return self.switch_theme(),
             Message::ThemeSaved(result) => self.theme_saved(result),
             Message::OpenedPath(Ok(())) => return self.control(Control::Hide),
-            Message::OpenedPath(Err(e)) => self.notice = e,
+            Message::OpenedPath(Err(e)) => self.notice.show(NeonStatus::Error, e),
             Message::Copy(text) => return iced::clipboard::write(text),
-            Message::DismissNotice => self.notice.clear(),
+            Message::DismissNotice => {
+                self.notice.clear();
+                if self.in_search() && self.menu.is_none() {
+                    return operation::is_focused("query").then(|focused| {
+                        if focused {
+                            Task::none()
+                        } else {
+                            operation::focus("query")
+                        }
+                    });
+                }
+            }
+            Message::NoticeExpired(generation) => self.notice.expire(generation),
             Message::Drag => return self.window.id.map(window::drag).unwrap_or_default(),
             Message::Minimize => {
                 if let Some(id) = self.window.id {

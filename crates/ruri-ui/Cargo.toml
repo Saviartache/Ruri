@@ -11,6 +11,9 @@ ruri-platform.workspace = true
 ruri-protocol.workspace = true
 tokio = { workspace = true, features = ["rt", "sync", "time", "macros"] }
 
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSResponder", "NSScreen", "NSView", "NSWindow"] }
 

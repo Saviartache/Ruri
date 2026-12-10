@@ -99,7 +99,9 @@ fn validation_returns_to_the_plugin_with_the_invalid_field() {
         Choice::Field(1, 0)
     );
     assert!(!app.saving());
-    assert!(app.notice.contains("Body"));
+    let notice = app.notice.current.as_ref().unwrap();
+    assert_eq!(notice.status, NeonStatus::Error);
+    assert!(notice.text.contains("Body"));
     let _ = app.preferences(Change::Step(-1));
     assert_eq!(
         app.preferences.as_ref().unwrap().selected,
