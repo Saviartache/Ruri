@@ -1,5 +1,6 @@
 use crate::Control;
 use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState, hotkey::HotKey};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use tokio::sync::mpsc::{Sender, WeakSender};
 #[cfg(not(windows))]
@@ -16,22 +17,24 @@ use taskbar::Tray;
 
 const TRAY_PIXELS: &[u8; 64 * 64 * 4] = include_bytes!(concat!(env!("OUT_DIR"), "/tray.rgba"));
 
+type Shortcuts = BTreeMap<u32, (HotKey, Option<(usize, usize)>)>;
+
 /// Main-thread resources. Construct once, after the native event loop starts.
 pub struct Integration {
     manager: Option<GlobalHotKeyManager>,
-    active: Option<HotKey>,
+    active: Shortcuts,
     _tray: Option<Tray>,
     _sender: Sender<Control>,
 }
 
 impl Integration {
     /// Registers independent activation paths. A missing tray or shortcut is recoverable.
-    pub fn new(sender: Sender<Control>, shortcut: &str) -> (Self, Vec<String>) {
-        callbacks(&sender);
+    pub fn new(sender: Sender<Control>, keys: Sender<u32>, shortcut: &str) -> (Self, Vec<String>) {
+        callbacks(&sender, keys);
         let mut warnings = Vec::new();
         let mut integration = Self {
             manager: None,
-            active: None,
+            active: Shortcuts::new(),
             _tray: match tray(&mut warnings) {
                 Ok(tray) => Some(tray),
                 Err(error) => {
@@ -41,19 +44,27 @@ impl Integration {
             },
             _sender: sender,
         };
-        if let Err(error) = integration.set_shortcut(shortcut) {
+        if let Err(error) = integration.set_shortcuts(shortcut, []) {
             warnings.push(error);
         }
         (integration, warnings)
     }
 
-    /// Registers the replacement before releasing the old shortcut.
-    pub fn set_shortcut(&mut self, shortcut: &str) -> Result<(), String> {
+    pub fn shortcut(&self, id: u32) -> Option<Option<(usize, usize)>> {
+        self.active.get(&id).map(|(_, command)| *command)
+    }
+
+    /// Keep the previous set active until every new key is available.
+    pub fn set_shortcuts<'a>(
+        &mut self,
+        shortcut: &str,
+        commands: impl IntoIterator<Item = (usize, usize, &'a str)>,
+    ) -> Result<(), String> {
+        let next = shortcuts(shortcut, commands)?;
         if wayland() {
             return Err("Wayland: bind ruri --toggle in your compositor".into());
         }
-        let next = parse_shortcut(shortcut)?;
-        if self.active == Some(next) {
+        if self.active == next {
             return Ok(());
         }
         if self.manager.is_none() {
@@ -63,28 +74,42 @@ impl Integration {
             .manager
             .as_ref()
             .ok_or("Shortcut service unavailable")?;
-        manager
-            .register(next)
-            .map_err(|e| format!("Shortcut unavailable: {e}"))?;
-        if let Some(old) = self.active
-            && let Err(error) = manager.unregister(old)
-        {
-            manager.unregister(next).map_err(|e| {
-                format!("Failed to release the previous shortcut ({error}) and replacement ({e})")
-            })?;
-            return Err(format!("Failed to release the previous shortcut: {error}"));
+        let mut added = Vec::new();
+        let mut removed = Vec::new();
+        for &(key, _) in next.values() {
+            if self.active.contains_key(&key.id) {
+                continue;
+            }
+            if let Err(e) = manager.register(key) {
+                manager.unregister_all(&added).map_err(|e| e.to_string())?;
+                return Err(format!("Shortcut unavailable: {key} ({e})"));
+            }
+            added.push(key);
         }
-        self.active = Some(next);
+        for &(key, _) in self.active.values() {
+            if next.contains_key(&key.id) {
+                continue;
+            }
+            if let Err(e) = manager.unregister(key) {
+                manager.register_all(&removed).map_err(|e| e.to_string())?;
+                manager.unregister_all(&added).map_err(|e| e.to_string())?;
+                return Err(format!("Cannot release shortcut: {key} ({e})"));
+            }
+            removed.push(key);
+        }
+        self.active = next;
         Ok(())
     }
 }
 
 impl Drop for Integration {
     fn drop(&mut self) {
-        if let (Some(manager), Some(key)) = (&self.manager, self.active)
-            && manager.unregister(key).is_err()
-        {
-            eprintln!("Could not unregister the global shortcut");
+        if let Some(manager) = &self.manager {
+            for &(key, _) in self.active.values() {
+                if manager.unregister(key).is_err() {
+                    eprintln!("Could not unregister a global shortcut");
+                }
+            }
         }
         MenuEvent::set_event_handler(None);
     }
@@ -96,6 +121,21 @@ pub fn wayland() -> bool {
         && (std::env::var_os("WAYLAND_DISPLAY").is_some()
             || std::env::var_os("WAYLAND_SOCKET").is_some()
             || std::env::var("XDG_SESSION_TYPE").is_ok_and(|s| s.eq_ignore_ascii_case("wayland")))
+}
+
+fn shortcuts<'a>(
+    launcher: &str,
+    commands: impl IntoIterator<Item = (usize, usize, &'a str)>,
+) -> Result<Shortcuts, String> {
+    let main = parse_shortcut(launcher)?;
+    let mut keys = BTreeMap::from([(main.id, (main, None))]);
+    for (i, j, shortcut) in commands {
+        let key = parse_shortcut(shortcut).map_err(|e| format!("{e}: {shortcut}"))?;
+        if keys.insert(key.id, (key, Some((i, j)))).is_some() {
+            return Err(format!("Duplicate shortcut: {shortcut}"));
+        }
+    }
+    Ok(keys)
 }
 
 fn parse_shortcut(value: &str) -> Result<HotKey, String> {
@@ -113,11 +153,10 @@ fn dispatch(sender: &WeakSender<Control>, command: Control) {
     }
 }
 
-fn callbacks(sender: &Sender<Control>) {
-    let keys = sender.downgrade();
+fn callbacks(sender: &Sender<Control>, keys: Sender<u32>) {
     GlobalHotKeyEvent::set_event_handler(Some(move |event: GlobalHotKeyEvent| {
         if event.state == HotKeyState::Pressed {
-            dispatch(&keys, Control::Toggle);
+            let _ = keys.try_send(event.id);
         }
     }));
     let clicks = sender.downgrade();
@@ -203,6 +242,16 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn shortcut_conflicts_use_key_identity() {
+        assert!(shortcuts("Alt+Space", [(0, 0, "alt + space")]).is_err());
+        let keys = shortcuts("Alt+Space", [(1, 2, "Ctrl+Shift+K")]).unwrap();
+        assert_eq!(
+            keys[&parse_shortcut("Shift+Ctrl+K").unwrap().id].1,
+            Some((1, 2))
+        );
     }
 
     #[test]

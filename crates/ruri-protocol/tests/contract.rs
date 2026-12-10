@@ -45,6 +45,28 @@ fn manifest_checks_platform_identity_permissions_and_nonsecret_settings() {
 }
 
 #[test]
+fn practice_limits_and_paste_capability_are_enforced() {
+    let valid = |lines| {
+        Response::Success {
+            id: 1,
+            result: Outcome::Practice(lines),
+        }
+        .validate()
+        .is_ok()
+    };
+    assert!(valid(vec!["я".repeat(200); 64]));
+    assert!(!valid(vec![]));
+    assert!(!valid(vec!["".into()]));
+    assert!(!valid(vec!["line\nline".into()]));
+    assert!(!valid(vec!["a".repeat(201)]));
+    assert!(!valid(vec!["x".into(); 65]));
+    assert_eq!(
+        HostOperation::Paste("x".into()).permission(),
+        Permission::Paste
+    );
+}
+
+#[test]
 fn request_and_notification_follow_documented_wire_names() {
     let search = json!({
         "jsonrpc": "2.0", "id": 42, "method": "search",

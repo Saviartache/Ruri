@@ -1,0 +1,24 @@
+{
+  "id": "ruri.calendar",
+  "name": "Calendar",
+  "description": "Check local calendar files and join upcoming meetings",
+  "version": "0.1.0",
+  "protocol_version": 1,
+  "entrypoint": { "windows": "ruri-calendar.dll" },
+  "lifecycle": "persistent",
+  "aliases": ["cal", "agenda"],
+  "permissions": ["host.clipboard.write"],
+  "commands": [
+    { "id": "schedule", "title": "My Schedule", "description": "Browse upcoming events in local .ics files", "mode": "search" },
+    { "id": "meetings", "title": "Upcoming Meetings", "description": "Only events with supported conference links", "mode": "search" },
+    { "id": "next", "title": "Join Next Meeting", "description": "Review the next conference before joining", "mode": "action" },
+    { "id": "open", "title": "Open Calendar", "description": "Open Outlook or Google Calendar in your default browser", "mode": "action" }
+  ],
+  "settings": [
+    { "id": "sources", "title": "Calendar files · one absolute .ics path per line", "kind": "multiline", "default": "" },
+    { "id": "calendar", "title": "Default calendar", "kind": { "select": ["Outlook", "Google Calendar"] }, "default": "Outlook" },
+    { "id": "grace", "title": "Show events after they end", "kind": { "select": ["Never", "5 minutes", "10 minutes", "30 minutes", "1 hour"] }, "default": "10 minutes" },
+    { "id": "conference", "title": "Only show events with a conference link", "kind": "toggle", "default": "false" },
+    { "id": "prompt", "title": "Ask to join meetings when they start", "kind": "toggle", "default": "false" }
+  ]
+}

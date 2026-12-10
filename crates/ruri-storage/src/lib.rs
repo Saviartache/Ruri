@@ -3,8 +3,49 @@ use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
+mod private;
+pub use private::PrivateFile;
+
 const PROJECTS: &str = "Saviartache's Projects";
 const PROJECT_ID: &str = "k7m4q9x2";
+
+/// Validate explicit import/export paths before any filesystem lookup.
+pub fn import_path<'a>(value: &'a str, extension: &str) -> Option<&'a Path> {
+    use std::path::Component;
+    let path = Path::new(value.trim());
+    if !path.is_absolute()
+        || !path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case(extension))
+        || path.components().any(|c| matches!(c, Component::ParentDir))
+    {
+        return None;
+    }
+    #[cfg(windows)]
+    {
+        use std::path::Prefix;
+        if !matches!(path.components().next(), Some(Component::Prefix(p))
+            if matches!(p.kind(), Prefix::Disk(_)))
+        {
+            return None;
+        }
+        for component in path.components() {
+            if let Component::Normal(name) = component {
+                let part = name.to_string_lossy();
+                let stem = part.split('.').next()?.trim_end().to_ascii_uppercase();
+                if part.contains(':')
+                    || ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"].contains(&stem.as_str())
+                    || (stem.starts_with("COM") || stem.starts_with("LPT"))
+                        && stem.len() == 4
+                        && stem.as_bytes()[3].is_ascii_digit()
+                {
+                    return None;
+                }
+            }
+        }
+    }
+    Some(path)
+}
 
 /// Resolve the system Documents folder, including redirected Windows profiles.
 pub fn root() -> io::Result<PathBuf> {

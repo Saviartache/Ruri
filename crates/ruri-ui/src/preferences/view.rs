@@ -95,16 +95,13 @@ impl Draft {
 
 fn tab(name: &str, index: Option<usize>, active: bool) -> Element<'_> {
     let glyph = if index.is_some() {
-        glyph::PUZZLE_PIECE
+        crate::display::plugin_icon(name)
     } else {
         glyph::SLIDERS
     };
-    let line = row![
-        icon(glyph).size(gap::XL).line_height(1.0),
-        label(name).wrapping(text::Wrapping::None),
-    ]
-    .spacing(gap::SM)
-    .align_y(Center);
+    let line = row![icon(glyph).size(gap::XL).line_height(1.0), label(name)]
+        .spacing(gap::SM)
+        .align_y(Center);
     let entry = Selectable::new(line)
         .padding([gap::XS, gap::SM])
         .selected(active)

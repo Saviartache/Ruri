@@ -1,0 +1,19 @@
+[package]
+name = "ruri-calendar"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+ruri-plugin-sdk.workspace = true
+ruri-storage.workspace = true
+open.workspace = true
+tokio = { workspace = true, features = ["rt", "time"] }
+jiff = "0.2.38"
+url = "2.5.9"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }

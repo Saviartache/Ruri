@@ -1,0 +1,20 @@
+{
+  "id": "ruri.emoji",
+  "name": "Emoji & Symbols",
+  "description": "Browse Unicode emoji by category, name or shortcode",
+  "version": "0.1.0",
+  "protocol_version": 1,
+  "entrypoint": { "windows": "ruri-emoji.dll" },
+  "lifecycle": "idle_timeout",
+  "aliases": ["emoji", "symbol"],
+  "permissions": ["host.clipboard.write", "host.paste"],
+  "commands": [
+    { "id": "search", "title": "Search Emoji & Symbols", "mode": "search" }
+  ],
+  "settings": [
+    { "id": "columns", "title": "Columns", "kind": { "select": ["6","7","8","9","10"] }, "default": "8" },
+    { "id": "primary", "title": "Primary action", "kind": { "select": ["Paste", "Copy"] }, "default": "Paste" },
+    { "id": "tone", "title": "Skin tone", "kind": { "select": ["Default","Light","Medium light","Medium","Medium dark","Dark"] }, "default": "Default" },
+    { "id": "inline", "title": "Search with : in the launcher", "kind": "toggle", "default": "true" }
+  ]
+}

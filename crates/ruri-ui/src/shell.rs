@@ -14,7 +14,7 @@ mod placement;
 pub(super) struct Window {
     pub id: Option<window::Id>,
     pub focused: bool,
-    visible: bool,
+    pub(super) visible: bool,
     showing: Option<std::time::Instant>,
     #[cfg(target_os = "linux")]
     centering: Option<iced::task::Handle>,
@@ -24,12 +24,18 @@ fn external() -> impl Stream<Item = Message> {
     stream::channel(16, async |mut out| {
         let (controls, mut input) = mpsc::channel(16);
         let (events, mut output) = mpsc::channel(32);
-        if out.send(Message::Start(controls, events)).await.is_err() {
+        let (keys, mut shortcuts) = mpsc::channel(16);
+        if out
+            .send(Message::Start(controls, events, keys))
+            .await
+            .is_err()
+        {
             return;
         }
         loop {
             let message = tokio::select! {
                 Some(c) = input.recv() => Message::Control(c),
+                Some(id) = shortcuts.recv() => Message::Shortcut(id),
                 Some(e) = output.recv() => Message::Engine(Box::new(e)),
                 else => break,
             };
@@ -41,7 +47,7 @@ fn external() -> impl Stream<Item = Message> {
 }
 
 fn keyboard_message(event: keyboard::Event, status: event::Status) -> Option<Message> {
-    use Named::{ArrowDown, ArrowLeft, ArrowRight, ArrowUp};
+    use Named::{ArrowDown, ArrowLeft, ArrowRight, ArrowUp, PageDown, PageUp};
 
     let keyboard::Event::KeyPressed {
         key,
@@ -64,7 +70,7 @@ fn keyboard_message(event: keyboard::Event, status: event::Status) -> Option<Mes
         {
             key
         }
-        Key::Named(Named::Tab | Named::Enter | Named::PageDown | Named::Space)
+        Key::Named(Named::Tab | Named::Enter | PageDown | PageUp | Named::Space)
             if !repeat && ignored =>
         {
             key
@@ -96,7 +102,13 @@ impl App {
     pub(super) fn subscription(&self) -> Subscription<Message> {
         Subscription::batch([
             Subscription::run(external),
+            if self.practice.is_some() && self.window.visible && self.window.focused {
+                practice::events()
+            } else {
+                Subscription::none()
+            },
             self.scope_navigation(),
+            self.grid_navigation(),
             if self.window.visible && self.confirmation.is_none() {
                 self.notice.expiry()
             } else {
@@ -112,6 +124,26 @@ impl App {
                 _ => None,
             }),
         ])
+    }
+
+    fn grid_navigation(&self) -> Subscription<Message> {
+        if !self.window.visible
+            || self.menu.is_some()
+            || self.confirmation.is_some()
+            || self.emoji_columns().is_none()
+        {
+            return Subscription::none();
+        }
+        event::listen_with(|event, status, _| match event {
+            iced::Event::Keyboard(keyboard::Event::KeyPressed {
+                key: key @ Key::Named(Named::ArrowLeft | Named::ArrowRight),
+                modifiers,
+                ..
+            }) if status == event::Status::Captured && modifiers.is_empty() => {
+                Some(Message::Key(key, modifiers))
+            }
+            _ => None,
+        })
     }
 
     fn empty_plugin_search(&self) -> bool {
@@ -161,6 +193,10 @@ impl App {
             Control::Toggle if self.window.visible && self.window.focused => return self.hide(),
             Control::Settings => self.open_preferences(),
             _ => {}
+        }
+        #[cfg(windows)]
+        if !self.window.focused {
+            self.target = ruri_platform::Target::foreground();
         }
         let resume = self.resume_search();
         self.window.visible = true;
@@ -233,7 +269,7 @@ impl App {
     }
 
     pub(super) fn in_search(&self) -> bool {
-        self.preferences.is_none() && self.session.pages.is_empty()
+        self.preferences.is_none() && self.session.pages.is_empty() && self.practice.is_none()
     }
 
     fn size(&self) -> Size {
@@ -276,6 +312,9 @@ impl App {
     }
 
     pub(super) fn back(&mut self) -> Task<Message> {
+        if self.practice.take().is_some() {
+            return self.resize();
+        }
         if self.confirmation.take().is_some() || self.menu.take().is_some() {
             return self.focus();
         }
@@ -299,6 +338,9 @@ impl App {
     }
 
     pub(super) fn key(&mut self, key: Key, mods: Modifiers) -> Task<Message> {
+        if self.practice.is_some() && key != Key::Named(Named::Escape) {
+            return Task::none();
+        }
         if key == Key::Named(Named::Escape)
             || (key == Key::Named(Named::Backspace) && self.empty_plugin_search())
         {
@@ -347,6 +389,16 @@ impl App {
         let submit = mods == Modifiers::COMMAND && key == Key::Named(Named::Enter);
         if form && !submit {
             return self.form_key(key, mods);
+        }
+        if self.emoji_columns().is_some() && self.menu.is_none() {
+            let (group, page) = self.emoji;
+            match key {
+                Key::Named(Named::PageUp) if page > 0 => return self.emoji_page(group, page - 1),
+                Key::Named(Named::PageDown) if self.more_emoji() => {
+                    return self.emoji_page(group, page + 1);
+                }
+                _ => {}
+            }
         }
         match key {
             Key::Named(Named::ArrowUp) => self.step(-1, 0),

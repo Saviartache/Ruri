@@ -6,6 +6,41 @@ use iced::keyboard::{Key, Modifiers, key::Named};
 use ruri_protocol::{Command, Mode};
 
 #[test]
+fn emoji_grid_uses_the_configured_width_and_resets_paging_on_input() {
+    let mut app = app(&["ruri.emoji"]);
+    app.plugins[0].settings.insert("columns".into(), "6".into());
+    app.config.debounce_ms = 0;
+    let mut item = app.session.search.results[0].item.clone();
+    let _ = app.execute(0);
+    let id = app.next_id;
+    let entries = (0..30)
+        .map(|n| {
+            item.id = format!("{n:02}");
+            item.metadata = (n == 29).then_some(true.into());
+            item.clone()
+        })
+        .collect();
+    reply(&mut app, "ruri.emoji", batch(id, entries));
+    let _ = app.step(1, 0);
+    let _ = app.step(0, 1);
+    assert_eq!(app.session.search.selected, 7);
+    let _ = app.key(Key::Named(Named::PageDown), Modifiers::NONE);
+    assert_eq!(app.emoji, (0, 1));
+    let _ = app.query("smile".into());
+    assert_eq!(app.emoji, (0, 0));
+    let mut requests = Vec::new();
+    while let Ok(message) = app.receiver.as_mut().unwrap().try_recv() {
+        if let Instruction::Call { request, .. } = message
+            && let Method::Search(s) = request.method
+        {
+            assert_eq!(s.limit, 30);
+            requests.push(s.context.unwrap());
+        }
+    }
+    assert_eq!(requests, ["grid:0:0", "grid:0:30", "grid:0:0"]);
+}
+
+#[test]
 fn plugin_and_search_command_share_the_plugin_prompt() {
     let mut app = app(&["ruri.files"]);
     let manifest = &mut app.plugins[0].manifest;
@@ -15,6 +50,7 @@ fn plugin_and_search_command_share_the_plugin_prompt() {
         title: "Search Files".into(),
         description: String::new(),
         mode: Mode::Search,
+        binding: Default::default(),
     });
     let _ = app.query(String::new());
     for (row, command) in [(0, None), (1, Some("search"))] {

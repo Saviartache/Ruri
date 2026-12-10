@@ -16,13 +16,21 @@ benchmark = []
 
 [dependencies]
 dirs.workspace = true
+ignore = "0.4.35"
 notify.workspace = true
+ruri-app-catalog = { path = "../applications/catalog" }
 ruri-plugin-sdk.workspace = true
 ruri-storage.workspace = true
 rusqlite = { workspace = true, features = ["hooks"] }
 serde_json.workspace = true
 tokio = { workspace = true, features = ["rt", "sync", "time"] }
 walkdir.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = ["Win32_Storage_FileSystem", "Win32_System_WindowsProgramming"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "process", "io-util", "time"] }

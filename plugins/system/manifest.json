@@ -1,0 +1,31 @@
+{
+  "id": "ruri.system",
+  "name": "System Actions",
+  "description": "Windows session, media, disks and virtual desktops",
+  "version": "0.1.0",
+  "protocol_version": 1,
+  "entrypoint": { "windows": "ruri-system.dll" },
+  "lifecycle": "idle_timeout",
+  "aliases": ["sys"],
+  "commands": [
+    { "id": "clipboard", "title": "Windows Clipboard · Win+V", "description": "View copied images and text in Windows clipboard history", "mode": "action" },
+    { "id": "snap_layouts", "title": "Snap Layouts · Win+Z", "description": "Choose a layout for the active window in Windows 11", "mode": "action" },
+    { "id": "notifications", "title": "Open Notification Center", "description": "Review or clear notifications in Windows 11", "mode": "action" },
+    { "id": "eject", "title": "Eject All Removable Disks", "description": "Skip busy or inaccessible drives", "mode": "action" },
+    { "id": "empty", "title": "Empty Recycle Bin", "mode": "action" },
+    { "id": "hide_others", "title": "Minimize All Except Active Window", "mode": "action" },
+    { "id": "lock", "title": "Lock Screen", "mode": "action" },
+    { "id": "logout", "title": "Log Out", "mode": "action" },
+    { "id": "next", "title": "Next Track", "mode": "action" },
+    { "id": "bin", "title": "Open Recycle Bin", "mode": "action" },
+    { "id": "play", "title": "Play / Pause", "mode": "action" },
+    { "id": "previous", "title": "Previous Track", "mode": "action" },
+    { "id": "mute", "title": "Toggle Mute", "mode": "action" },
+    { "id": "volume_down", "title": "Volume Down", "mode": "action" },
+    { "id": "volume_up", "title": "Volume Up", "mode": "action" },
+    { "id": "task_view", "title": "Task View", "description": "Move windows between virtual desktops", "mode": "action" },
+    { "id": "next_desktop", "title": "Switch to Next Virtual Desktop", "mode": "action" },
+    { "id": "previous_desktop", "title": "Switch to Previous Virtual Desktop", "mode": "action" },
+    { "id": "settings", "title": "Open Windows Settings", "mode": "action" }
+  ]
+}

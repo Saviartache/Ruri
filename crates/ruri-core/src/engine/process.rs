@@ -136,9 +136,19 @@ impl Process {
     }
 
     pub(super) async fn initialize(&mut self, plugin: &Plugin) -> Result<(), Fault> {
+        let mut settings = plugin.settings.clone();
+        if plugin.manifest.id == "ruri.files"
+            && !plugin
+                .manifest
+                .settings
+                .iter()
+                .any(|f| f.id == "applications")
+        {
+            settings.insert("applications".into(), "false".into());
+        }
         let method = Method::Initialize {
             protocol_version: VERSION,
-            settings: plugin.settings.clone(),
+            settings,
         };
         self.send(Request::new(0, method))?;
         match timeout(Duration::from_secs(3), self.receive()).await {

@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/*", "plugins/files", "examples/hello-plugin"]
+members = ["crates/*", "plugins/*", "examples/hello-plugin"]
 exclude = ["vendor/rust-ui-kit"]
 resolver = "3"
 

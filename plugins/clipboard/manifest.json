@@ -1,0 +1,23 @@
+{
+  "id": "ruri.clipboard",
+  "name": "Clipboard History",
+  "description": "Find copied text, links and colors. Recording is off by default.",
+  "version": "0.1.0",
+  "protocol_version": 1,
+  "entrypoint": { "windows": "ruri-clipboard.dll" },
+  "lifecycle": "persistent",
+  "aliases": ["clip", "clipboard"],
+  "permissions": ["host.clipboard.write", "host.paste"],
+  "commands": [
+    { "id": "history", "title": "Clipboard History", "description": "Search copied text, links and colors", "mode": "search" },
+    { "id": "next", "title": "Paste Sequentially", "description": "Paste the next item, newest first", "mode": "action" },
+    { "id": "reset", "title": "Reset Paste Sequence", "mode": "action" },
+    { "id": "clear", "title": "Clear Clipboard History", "description": "Remove all recorded items from Ruri", "mode": "action" }
+  ],
+  "settings": [
+    { "id": "record", "title": "Record copied text · encrypted for this Windows account", "kind": "toggle", "default": "false" },
+    { "id": "retention", "title": "Keep history for", "kind": { "select": ["1 hour", "1 day", "1 week", "1 month"] }, "default": "1 week" },
+    { "id": "primary", "title": "Primary action", "kind": { "select": ["Paste", "Copy"] }, "default": "Paste" },
+    { "id": "exclude", "title": "Excluded applications · one executable name per line", "kind": "multiline", "default": "1Password.exe\nKeePass.exe\nKeePassXC.exe\nBitwarden.exe\nDashlane.exe\nProtonPass.exe\nCredentialUIBroker.exe" }
+  ]
+}

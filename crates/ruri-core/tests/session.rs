@@ -69,6 +69,65 @@ fn global_search_is_opt_in_and_explicit_aliases_are_unambiguous() {
 }
 
 #[test]
+fn quick_access_keeps_plugins_visible_and_scoped_commands_searchable() {
+    let mut palette = plugin("ruri.windows", "win", true);
+    let mut command = palette.manifest.commands[0].clone();
+    for i in 0..70 {
+        command.id = format!("cmd{i}");
+        palette.manifest.commands.push(command.clone());
+    }
+    let plugins = [palette, plugin("other", "o", false)];
+    let mut page = SearchPage::default();
+    page.route(&plugins, 1).unwrap();
+    assert_eq!(page.results.len(), LIMIT);
+    assert_eq!(page.results[1].plugin, "other");
+    page.query = "win cmd69".into();
+    assert!(page.route(&plugins, 2).unwrap().plugins.is_empty());
+    assert_eq!(page.results[0].item.id, "cmd69");
+}
+
+#[test]
+fn inline_emoji_search_is_private_and_can_be_turned_off() {
+    let mut plugins = [
+        plugin("ruri.emoji", "emoji", false),
+        plugin("all", "a", true),
+    ];
+    let mut page = SearchPage {
+        query: ":smile:".into(),
+        ..Default::default()
+    };
+    plugins[0].settings.insert("inline".into(), "true".into());
+    let route = page.route(&plugins, 1).unwrap();
+    assert_eq!(route.query, "smile");
+    assert_eq!(route.plugins, BTreeSet::from(["ruri.emoji".into()]));
+    plugins[0].settings.clear();
+    let route = page.route(&plugins, 2).unwrap();
+    assert_eq!(route.query, ":smile:");
+    assert_eq!(route.plugins, BTreeSet::from(["all".into()]));
+}
+
+#[test]
+fn custom_alias_limits_routing_and_disabled_commands_disappear() {
+    let mut plugins = [plugin("one", "o", true), plugin("two", "t", true)];
+    let cmd = &mut plugins[0].manifest.commands[0];
+    cmd.binding.alias = "find".into();
+    cmd.mode = Mode::Search;
+    let mut page = SearchPage {
+        query: "FIND private".into(),
+        ..Default::default()
+    };
+    let route = page.route(&plugins, 1).unwrap();
+    assert_eq!(route.query, "private");
+    assert_eq!(route.command.as_deref(), Some("refresh"));
+    assert_eq!(route.plugins, BTreeSet::from(["one".into()]));
+    plugins[0].manifest.commands[0].binding.disabled = true;
+    page.query = "refresh".into();
+    page.route(&plugins, 2).unwrap();
+    assert_eq!(page.results.len(), 1);
+    assert_eq!(page.results[0].plugin, "two");
+}
+
+#[test]
 fn command_title_beginning_with_an_alias_stays_selectable() {
     let mut p = plugin("example.hello", "hello", false);
     p.manifest.commands[0].title = "Hello gallery".into();

@@ -1,6 +1,7 @@
 //! The file index runs in a dedicated plugin worker on every platform.
 
-mod applications;
+use ruri_app_catalog as applications;
+mod content;
 mod index;
 mod path;
 mod plugin;

@@ -1,5 +1,24 @@
 use super::*;
 
+#[test]
+fn import_and_export_require_direct_absolute_paths() {
+    assert!(import_path("relative.json", "json").is_none());
+    assert!(import_path("https://example.test/a.ics", "ics").is_none());
+    let file = std::env::temp_dir().join("calendar.ICS");
+    let valid = file.to_str().unwrap();
+    assert_eq!(import_path(valid, "ics"), Some(file.as_path()));
+    assert!(import_path(valid, "json").is_none());
+    #[cfg(windows)]
+    for path in [
+        r"\\remote\share\example.ics",
+        r"C:\NUL.ics",
+        r"C:\folder\file:stream.ics",
+        r"C:\a\..\file.ics",
+    ] {
+        assert!(import_path(path, "ics").is_none());
+    }
+}
+
 struct Documents(PathBuf);
 
 impl Documents {

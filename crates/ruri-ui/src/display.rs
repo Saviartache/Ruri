@@ -9,6 +9,7 @@ use uikit::tokens::type_scale;
 use uikit::widgets::{Draggable, Modal, Selectable, modal};
 use uikit::window::{Frame, frame, header, resize_grip};
 
+mod emoji;
 mod results;
 mod toolbar;
 
@@ -37,7 +38,7 @@ fn symbol(code: char) -> iced::widget::Text<'static> {
         .line_height(text::LineHeight::Relative(1.0))
 }
 
-pub(super) use results::item;
+pub(super) use results::{item, plugin_icon};
 
 impl App {
     pub(super) fn view(&self, id: window::Id) -> Element<'_> {
@@ -56,6 +57,8 @@ impl App {
                 .action("Confirm", Message::Confirm)
                 .action("Cancel  Esc", Message::Back)
                 .into()
+        } else if let Some(practice) = &self.practice {
+            practice.view(self.config.dark)
         } else {
             let inset = scrollbar::corner_inset(frame::RADIUS);
             column![self.toolbar(), self.content()]
@@ -110,6 +113,8 @@ impl App {
             draft.view()
         } else if let Some(page) = self.session.pages.last() {
             self.page_view(page)
+        } else if let Some(columns) = self.emoji_columns() {
+            self.emoji_grid(columns)
         } else {
             self.results()
         }

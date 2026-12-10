@@ -34,8 +34,8 @@ impl Draft {
                         matches!(f.kind, Kind::Toggle | Kind::Checkbox | Kind::Select(_));
                     (adjustable || selected == choice).then_some(choice)
                 });
-            [Choice::Enable(i), Choice::Global(i)]
-                .into_iter()
+            std::iter::once(Choice::Enable(i))
+                .chain((!ruri_core::session::command_palette(p)).then_some(Choice::Global(i)))
                 .chain(fields)
         });
         [Choice::Theme, Choice::Keep, Choice::Delay]

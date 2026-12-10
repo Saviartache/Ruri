@@ -1,9 +1,11 @@
 //! Native launcher built with rust-ui-kit.
 mod actions;
+mod commands;
 mod display;
 mod fields;
 mod notice;
 mod pages;
+mod practice;
 mod preferences;
 mod search;
 mod shell;
@@ -32,7 +34,14 @@ type Element<'a> = iced::Element<'a, Message>;
 
 #[derive(Debug, Clone)]
 enum Message {
-    Start(mpsc::Sender<Control>, mpsc::Sender<Event>),
+    Start(
+        mpsc::Sender<Control>,
+        mpsc::Sender<Event>,
+        mpsc::Sender<u32>,
+    ),
+    Shortcut(u32),
+    #[cfg(windows)]
+    Paste(search::Paste),
     Control(Control),
     PlatformError(String),
     Engine(Box<Event>),
@@ -40,6 +49,8 @@ enum Message {
     Opened(window::Id),
     Key(keyboard::Key, keyboard::Modifiers),
     Query(String),
+    Emoji(usize, usize),
+    Practice(practice::Change),
     Dispatch(u64),
     Pick(usize),
     Cell(usize, usize),
@@ -69,6 +80,8 @@ struct App {
     integration: Option<Integration>,
     startup: Control,
     window: shell::Window,
+    #[cfg(windows)]
+    target: Option<ruri_platform::Target>,
     engine: mpsc::Sender<Instruction>,
     receiver: Option<mpsc::Receiver<Instruction>>,
     quitting: bool,
@@ -78,6 +91,8 @@ struct App {
     plugins: Vec<Plugin>,
     preferences: Option<preferences::Draft>,
     session: Session,
+    emoji: (usize, usize),
+    practice: Option<practice::Practice>,
     editors: Vec<Editors>,
     next_id: u64,
     refresh: Option<search::Refresh>,
@@ -127,6 +142,8 @@ impl App {
             integration: None,
             startup: Control::Background,
             window: shell::Window::default(),
+            #[cfg(windows)]
+            target: None,
             engine,
             receiver: Some(receiver),
             quitting: false,
@@ -136,6 +153,8 @@ impl App {
             plugins,
             preferences: None,
             session: Session::default(),
+            emoji: (0, 0),
+            practice: None,
             editors: Vec::new(),
             next_id: 1,
             refresh: None,
@@ -151,11 +170,18 @@ impl App {
         &mut self,
         controls: mpsc::Sender<Control>,
         output: mpsc::Sender<Event>,
+        keys: mpsc::Sender<u32>,
     ) -> Task<Message> {
         let Some(instance) = self.instance.take() else {
             return Task::none();
         };
-        let (integration, warnings) = Integration::new(controls.clone(), &self.config.shortcut);
+        let (mut integration, mut warnings) =
+            Integration::new(controls.clone(), keys, &self.config.shortcut);
+        if commands::has_shortcuts(&self.plugins)
+            && let Err(error) = commands::register(&mut integration, &self.config, &self.plugins)
+        {
+            warnings.push(error);
+        }
         self.integration = Some(integration);
         if std::env::var_os("RURI_PROFILE").is_some() {
             eprintln!("platform_warnings={}", warnings.len());
@@ -181,7 +207,10 @@ impl App {
             return Task::none();
         }
         match message {
-            Message::Start(input, output) => return self.start(input, output),
+            Message::Start(input, output, keys) => return self.start(input, output, keys),
+            Message::Shortcut(id) => return self.shortcut(id),
+            #[cfg(windows)]
+            Message::Paste(paste) => return paste.update(self),
             Message::Control(control) => return self.control(control),
             Message::PlatformError(error) => {
                 eprintln!("Local control failed: {error}");
@@ -198,6 +227,12 @@ impl App {
             Message::Key(key, modifiers) => return self.key(key, modifiers),
             Message::Query(query) if query.is_empty() && self.session.search.query.is_empty() => {}
             Message::Query(query) => return self.query(query),
+            Message::Emoji(group, page) => return self.emoji_page(group, page),
+            Message::Practice(change) => {
+                if let Some(p) = self.practice.as_mut() {
+                    p.update(change, std::time::Instant::now());
+                }
+            }
             Message::Dispatch(generation) => return self.debounced(generation),
             Message::Pick(_) if self.search_stale() => {}
             Message::Pick(row) => {

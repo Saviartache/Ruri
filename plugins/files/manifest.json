@@ -25,6 +25,11 @@
     { "id": "downloads", "title": "Downloads", "kind": "toggle", "default": "true" },
     { "id": "media", "title": "Pictures, music and videos", "kind": "toggle", "default": "false" },
     { "id": "roots", "title": "Additional folders · one absolute path per line", "kind": "multiline", "default": "" },
-    { "id": "exclusions", "title": "Exclude names or suffixes · one per line, e.g. *.zip", "kind": "multiline", "default": "node_modules\n.venv\n__pycache__\n.cache\n.svn\n.hg" }
+    { "id": "exclusions", "title": "Ignore patterns · one per line, e.g. *.zip or **/tmp/**", "kind": "multiline", "default": "node_modules\n.venv\n__pycache__\n.cache\n.svn\n.hg" },
+    { "id": "content", "title": "Index UTF-8 text up to 64 KiB · searchable terms are stored unencrypted", "kind": "toggle", "default": "false" },
+    { "id": "hidden", "title": "Include hidden files and directories", "kind": "toggle", "default": "false" },
+    { "id": "ignore_files", "title": "Respect .gitignore, .ignore and .ruriignore", "kind": "toggle", "default": "true" },
+    { "id": "external", "title": "Windows · allow mapped network and removable drives", "kind": "toggle", "default": "false" },
+    { "id": "guard_space", "title": "Windows · block indexing with less than 512 MiB free", "kind": "toggle", "default": "false" }
   ]
 }

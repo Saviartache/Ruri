@@ -76,11 +76,15 @@ impl App {
                 _ => return Task::none(),
             }
         } else {
-            if dx != 0 {
+            let delta = if let Some(cols) = self.emoji_columns() {
+                dy * cols as isize + dx
+            } else if dx != 0 {
                 return Task::none();
-            }
+            } else {
+                dy
+            };
             let s = &mut self.session.search;
-            s.selected = shift(s.selected, dy, s.results.len());
+            s.selected = shift(s.selected, delta, s.results.len());
         }
         uikit::scrollbar::reveal("results", display::SELECTED)
     }
@@ -141,6 +145,16 @@ impl App {
         if action.confirm {
             self.confirmation = Some((action.title, plugin, method));
         } else {
+            if let Method::CommandExecute(c) = &method
+                && commands::needs_previous_focus(&plugin, &c.action_id)
+            {
+                let hide = self.control(Control::Hide);
+                self.invoke(plugin, method);
+                if self.pending.is_none() {
+                    return self.show_response();
+                }
+                return hide;
+            }
             self.invoke(plugin, method);
             if from_menu {
                 return self.focus();
@@ -149,14 +163,22 @@ impl App {
         Task::none()
     }
 
-    pub(super) fn invoke(&mut self, plugin: String, method: Method) {
-        let call = match &method {
+    pub(super) fn invoke(&mut self, plugin: String, mut method: Method) {
+        let call = match &mut method {
             Method::ActionExecute(v)
             | Method::CommandExecute(v)
             | Method::ViewEvent(v)
-            | Method::ViewPage(v) => v.clone(),
+            | Method::ViewPage(v) => v,
             _ => return,
         };
+        #[cfg(windows)]
+        if matches!(
+            plugin.as_str(),
+            "ruri.windows" | "ruri.system" | "ruri.applications"
+        ) {
+            call.target_window = self.target.and_then(ruri_platform::Target::handle);
+        }
+        let call = call.clone();
         self.cancel();
         self.notice.clear();
         let id = self.next_id;

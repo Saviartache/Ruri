@@ -27,6 +27,7 @@ pub struct Hit {
 pub struct Route {
     pub query: String,
     pub plugins: BTreeSet<String>,
+    pub command: Option<String>,
 }
 
 /// One search, optionally inside a plugin-specific context.
@@ -52,10 +53,23 @@ impl SearchPage {
         };
         let active = || plugins.iter().filter(|p| p.enabled);
         if let Some(scope) = &self.scope {
-            if !active().any(|p| p.manifest.id == scope.plugin) {
+            let Some(p) = active().find(|p| p.manifest.id == scope.plugin) else {
                 return Err("The selected plugin is unavailable. Go back to search.".into());
+            };
+            if scope.command.is_none() && command_palette(p) {
+                commands(&mut self.results, p, &query.to_lowercase(), usize::MAX);
+                return Ok(route);
             }
+            route.command.clone_from(&scope.command);
             route.plugins.insert(scope.plugin.clone());
+            return Ok(route);
+        }
+        if let Some(text) = query.strip_prefix(':')
+            && let Some(p) = active().find(|p| p.manifest.id == "ruri.emoji")
+            && p.settings.get("inline").is_some_and(|s| s == "true")
+        {
+            route.plugins.insert(p.manifest.id.clone());
+            route.query = text.trim_matches(':').into();
             return Ok(route);
         }
         let (prefix, rest) = query.split_once(char::is_whitespace).unwrap_or((query, ""));
@@ -65,27 +79,61 @@ impl SearchPage {
                 .iter()
                 .any(|alias| alias.eq_ignore_ascii_case(prefix))
         });
-        if let Some(p) = aliases.next() {
+        let alias = aliases.next();
+        let mut bound = active().flat_map(|p| {
+            p.manifest.commands.iter().filter_map(move |c| {
+                (!c.binding.disabled
+                    && !prefix.is_empty()
+                    && c.binding.alias.eq_ignore_ascii_case(prefix))
+                .then_some((p, c))
+            })
+        });
+        if let Some((p, c)) = bound.next() {
+            if alias.is_some() || bound.next().is_some() {
+                return Err("Ambiguous command alias".into());
+            }
+            if c.mode == Mode::Search && !rest.is_empty() {
+                route.plugins.insert(p.manifest.id.clone());
+                route.query = rest.trim_start().into();
+                route.command = Some(c.id.clone());
+            } else {
+                self.results.push(command_hit(p, c));
+            }
+        } else if let Some(p) = alias {
             if aliases.next().is_some() {
                 return Err("Ambiguous alias. Select a plugin by name.".into());
             }
-            route.plugins.insert(p.manifest.id.clone());
             route.query = rest.trim_start().into();
-            if route.query.is_empty() {
-                catalogue(&mut self.results, p, "");
-            } else {
-                catalogue(&mut self.results, p, &query.to_lowercase());
+            if !command_palette(p) {
+                route.plugins.insert(p.manifest.id.clone());
             }
+            let term = route.query.to_lowercase();
+            plugin_row(&mut self.results, p, &term);
+            commands(&mut self.results, p, &term, usize::MAX);
         } else {
             let term = query.to_lowercase();
+            let compact = term.is_empty()
+                && active()
+                    .map(|p| p.manifest.commands.len() + 1)
+                    .sum::<usize>()
+                    > LIMIT;
+            if compact {
+                for p in active().take(LIMIT) {
+                    plugin_row(&mut self.results, p, "");
+                }
+            }
             for p in active() {
-                catalogue(&mut self.results, p, &term);
-                if p.global && !term.is_empty() {
+                if self.results.len() < LIMIT {
+                    if !compact {
+                        plugin_row(&mut self.results, p, &term);
+                    }
+                    commands(&mut self.results, p, &term, LIMIT);
+                }
+                if p.global && !term.is_empty() && !command_palette(p) {
                     route.plugins.insert(p.manifest.id.clone());
                 }
             }
         }
-        self.results.truncate(LIMIT);
         Ok(route)
     }
 
@@ -136,41 +184,69 @@ impl SearchPage {
     }
 }
 
-fn catalogue(hits: &mut Vec<Hit>, plugin: &Plugin, term: &str) {
+/// These plugins expose local commands without a provider search endpoint.
+pub fn command_palette(p: &Plugin) -> bool {
+    matches!(
+        p.manifest.id.as_str(),
+        "ruri.system" | "ruri.windows" | "ruri.typing"
+    )
+}
+
+fn plugin_row(hits: &mut Vec<Hit>, plugin: &Plugin, term: &str) {
     let m = &plugin.manifest;
-    let mut add = |id: &str, title: &str, subtitle: &str, mode: Mode, icon: Icon| {
-        if hits.len() == LIMIT {
-            return;
-        }
+    if term.is_empty() || m.name.to_lowercase().contains(term) || m.id.to_lowercase().contains(term)
+    {
         hits.push(Hit {
             plugin: m.id.clone(),
             item: SearchResult {
-                id: id.into(),
-                title: title.into(),
-                subtitle: subtitle.into(),
-                icon,
+                id: String::new(),
+                title: m.name.clone(),
+                subtitle: m.description.clone(),
+                icon: Icon::Plugin,
                 score: 1.0,
-                actions: vec![Action::new(
-                    id,
-                    if mode == Mode::Search {
-                        "Search"
-                    } else {
-                        "Run"
-                    },
-                )],
+                actions: vec![Action::new("", "Search")],
                 metadata: None,
                 group: None,
             },
-            command: Some(mode),
+            command: Some(Mode::Search),
         });
-    };
-    if m.name.to_lowercase().contains(term) || m.id.to_lowercase().contains(term) {
-        add("", &m.name, &m.description, Mode::Search, Icon::Plugin);
     }
-    for c in &m.commands {
-        if c.title.to_lowercase().contains(term) || c.id.to_lowercase().contains(term) {
-            add(&c.id, &c.title, &c.description, c.mode, Icon::Command);
+}
+
+fn commands(hits: &mut Vec<Hit>, plugin: &Plugin, term: &str, limit: usize) {
+    for c in &plugin.manifest.commands {
+        if hits.len() >= limit {
+            break;
         }
+        if !c.binding.disabled
+            && (term.is_empty()
+                || c.title.to_lowercase().contains(term)
+                || c.id.to_lowercase().contains(term))
+        {
+            hits.push(command_hit(plugin, c));
+        }
+    }
+}
+
+fn command_hit(plugin: &Plugin, c: &ruri_protocol::Command) -> Hit {
+    let action = if c.mode == Mode::Search {
+        "Search"
+    } else {
+        "Run"
+    };
+    Hit {
+        plugin: plugin.manifest.id.clone(),
+        item: SearchResult {
+            id: c.id.clone(),
+            title: c.title.clone(),
+            subtitle: c.description.clone(),
+            icon: Icon::Command,
+            score: 1.0,
+            actions: vec![Action::new(&c.id, action)],
+            metadata: None,
+            group: None,
+        },
+        command: Some(c.mode),
     }
 }
 

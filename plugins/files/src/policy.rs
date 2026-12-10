@@ -1,11 +1,22 @@
+use ignore::gitignore::Gitignore;
 use std::path::{Path, PathBuf};
 
+mod filters;
 mod sources;
+#[cfg(windows)]
+mod windows;
+pub(crate) use filters::{Filters, ignore_file};
 
 pub(crate) struct Policy {
     pub roots: Vec<PathBuf>,
     pub rules: Vec<String>,
     pub applications: bool,
+    pub content: bool,
+    pub hidden: bool,
+    pub ignore_files: bool,
+    pub external: bool,
+    pub guard_space: bool,
+    patterns: Gitignore,
     project: PathBuf,
 }
 
@@ -17,8 +28,14 @@ impl Policy {
         }
         let mut policy = Self {
             roots: Vec::new(),
+            patterns: filters::patterns(&rules)?,
             rules,
             applications: false,
+            content: false,
+            hidden: false,
+            ignore_files: true,
+            external: false,
+            guard_space: false,
             project: project.to_owned(),
         };
         for line in lines(roots) {
@@ -51,7 +68,10 @@ impl Policy {
 
     pub fn cache_key(&self) -> String {
         // Native path bytes distinguish non-Unicode names that display identically.
-        let mut key = String::from("v2:");
+        let mut key = format!(
+            "v3:{}:{}:{}:{}:",
+            self.hidden, self.ignore_files, self.content, self.external
+        );
         for root in &self.roots {
             use std::fmt::Write;
             for byte in root.as_os_str().as_encoded_bytes() {
@@ -97,7 +117,7 @@ impl Policy {
         if name == "windows" && path.parent().is_some_and(|p| p.parent().is_none()) {
             return false;
         }
-        !apply_rules || !excluded(&name, &self.rules)
+        !apply_rules || !ruri_app_catalog::excluded(&name, &self.rules)
     }
 
     // Events can point below excluded directories or a newly substituted symlink.
@@ -111,17 +131,35 @@ impl Policy {
         let Some(root) = self.roots.iter().find(|r| path.starts_with(r)) else {
             return false;
         };
-        path.ancestors()
+        let parents = path
+            .ancestors()
             .take_while(|part| part.starts_with(root))
-            .all(|part| self.included(part) && !part.is_symlink())
+            .collect::<Vec<_>>();
+        let mut filters = Filters::new(self, root);
+        parents.into_iter().rev().all(|part| {
+            let Ok(meta) = part.symlink_metadata() else {
+                return false;
+            };
+            #[cfg(windows)]
+            {
+                use std::os::windows::fs::MetadataExt;
+                if !self.attributes_allowed(meta.file_attributes()) {
+                    return false;
+                }
+            }
+            !meta.is_symlink()
+                && self.included(part)
+                && filters.check(part, meta.is_dir()).unwrap_or(false)
+        })
     }
-}
 
-pub(crate) fn excluded(name: &str, rules: &[String]) -> bool {
-    rules.iter().any(|rule| match rule.strip_prefix('*') {
-        Some(suffix) => name.ends_with(suffix),
-        None => name == *rule,
-    })
+    pub fn check_space(&self) -> rusqlite::Result<()> {
+        #[cfg(windows)]
+        if self.guard_space && !windows::enough_space(&self.project) {
+            return Err(rusqlite::Error::InvalidQuery);
+        }
+        Ok(())
+    }
 }
 
 fn lines(text: &str) -> impl Iterator<Item = &str> {

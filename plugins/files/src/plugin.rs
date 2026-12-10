@@ -60,6 +60,11 @@ impl State {
                 .apps
                 .resolve(&id)
                 .ok_or_else(|| RpcError::new("This application is no longer available"))?;
+            if call.action_id == "copy" {
+                return Ok(Outcome::HostOperation(HostOperation::Copy(
+                    path.display().to_string(),
+                )));
+            }
             return open(path, &call.action_id);
         }
         let id = id.parse().map_err(|_| RpcError::new("Invalid file ID"))?;

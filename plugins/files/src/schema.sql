@@ -25,6 +25,12 @@ CREATE VIRTUAL TABLE IF NOT EXISTS parents USING fts5(
     location, content='files', content_rowid='id',
     tokenize='trigram case_sensitive 1'
 );
+CREATE VIRTUAL TABLE IF NOT EXISTS bodies USING fts5(
+    body, content='', contentless_delete=1, tokenize='trigram case_sensitive 1'
+);
+CREATE TRIGGER IF NOT EXISTS bodies_delete AFTER DELETE ON files BEGIN
+    DELETE FROM bodies WHERE rowid=old.id;
+END;
 CREATE TRIGGER IF NOT EXISTS files_insert AFTER INSERT ON files BEGIN
     INSERT INTO names(rowid,folded) VALUES(new.id,new.folded);
     INSERT INTO parents(rowid,location) VALUES(new.id,new.location);

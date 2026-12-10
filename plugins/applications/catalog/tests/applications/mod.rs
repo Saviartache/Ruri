@@ -46,6 +46,8 @@ fn ranks_exact_prefix_and_substring_and_preserves_identity_across_rebuilds() {
     assert_eq!(results[1].title, "Кодекс");
     assert!(results[0].score > results[1].score && results[1].score > results[2].score);
     assert_eq!(apps.search("код", 1).len(), 1);
+    assert_eq!(apps.exact("КОД", 10).len(), 1);
+    assert!(apps.exact("Ко", 10).is_empty());
     assert!(apps.search(" ", 50).is_empty());
     assert!(apps.search("код", 0).is_empty());
     assert!(apps.resolve("app:0").is_none());
@@ -72,6 +74,7 @@ fn skips_excluded_entries_hidden_names_and_bundle_internals() {
     fs::File::create_new(root.0.join("Public.txt")).unwrap();
     let rules = ["excluded".into(), format!("*test.{EXTENSION}")];
     let apps = root.index(&rules);
+    assert!(apps.exact("Public Test", 10).is_empty());
     let results = apps.search("public", 10);
     assert_eq!(results.len(), 1);
     assert_eq!(apps.resolve(&results[0].id), Some(public.as_path()));

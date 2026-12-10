@@ -124,8 +124,16 @@ fn libraries(
             .and_then(|file| resolve_library(config, &path, &file, bundled));
         results.push(result);
     }
-    results.sort_by_key(|entry| !entry.as_ref().is_ok_and(|(trusted, _)| *trusted));
-    Ok(results.into_iter().map(|r| r.map(|(_, p)| p)).collect())
+    let mut trusted = Vec::new();
+    let mut external = Vec::new();
+    for result in results {
+        match result {
+            Ok((true, plugin)) => trusted.push(plugin),
+            other => external.push(other.map(|(_, p)| p)),
+        }
+    }
+    migrate_applications(config, &mut trusted);
+    Ok(trusted.into_iter().map(Ok).chain(external).collect())
 }
 
 /// Read DLLs beside the desktop executable, then independent user installations.
@@ -141,6 +149,30 @@ pub fn discover_windows(
         Err(_) => vec![Err("Cannot inspect DLL directory".into())],
     };
     collect_plugins(config, installed, user)
+}
+
+fn migrate_applications(config: &Config, plugins: &mut [Plugin]) {
+    let find = |id| plugins.iter().position(|p| p.manifest.id == id);
+    let (Some(files), Some(apps)) = (find("ruri.files"), find("ruri.applications")) else {
+        return;
+    };
+    let Ok([files, apps]) = plugins.get_disjoint_mut([files, apps]) else {
+        return;
+    };
+    if !config.plugins.contains_key("ruri.applications") && apps.enabled {
+        apps.enabled = files.enabled
+            && files
+                .settings
+                .get("applications")
+                .is_some_and(|s| s == "true");
+        apps.global = files.global;
+        if let Some(exclusions) = files.settings.get("exclusions") {
+            apps.settings
+                .insert("exclusions".into(), exclusions.clone());
+        }
+    }
+    files.manifest.settings.retain(|f| f.id != "applications");
+    files.manifest.description = "Search indexed files and folders".into();
 }
 
 #[cfg(test)]

@@ -70,6 +70,52 @@ fn descriptor(id: &str, file: &str) -> Vec<u8> {
 }
 
 #[test]
+fn split_applications_inherits_files_options_only_on_first_install() {
+    let dir = std::env::temp_dir().join(format!("ruri-split-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let files = include_bytes!("../../../../plugins/files/manifest.json");
+    let mut apps: serde_json::Value = serde_json::from_slice(include_bytes!(
+        "../../../../plugins/applications/manifest.json"
+    ))
+    .unwrap();
+    apps["entrypoint"][std::env::consts::OS] = json!("ruri-applications.dll");
+    let apps = serde_json::to_vec(&apps).unwrap();
+    let mut files: serde_json::Value = serde_json::from_slice(files).unwrap();
+    files["entrypoint"][std::env::consts::OS] = json!("ruri-files.dll");
+    let files = serde_json::to_vec(&files).unwrap();
+    fs::write(dir.join("ruri-files.dll"), image(&files)).unwrap();
+    let discover = |config: &Config| {
+        let (found, errors) = discover_windows(config, &dir, &[&files, &apps], &dir.join("none"));
+        assert!(errors.is_empty(), "{errors:?}");
+        found
+    };
+    let mut config = Config::default();
+    let mut old = discover(&config);
+    old[0].global = false;
+    old[0]
+        .settings
+        .insert("applications".into(), "false".into());
+    old[0].settings.insert("exclusions".into(), "*.bak".into());
+    config.remember(&old);
+    fs::write(dir.join("ruri-applications.dll"), image(&apps)).unwrap();
+    let mut split = discover(&config);
+    assert_eq!(split[0].manifest.id, "ruri.applications");
+    assert!(!split[0].enabled && !split[0].global);
+    assert_eq!(split[0].settings["exclusions"], "*.bak");
+    assert!(
+        split[1]
+            .manifest
+            .settings
+            .iter()
+            .all(|f| f.id != "applications")
+    );
+    split[0].enabled = true;
+    config.remember(&split);
+    assert!(discover(&config)[0].enabled);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn reads_dll_metadata_without_execution_and_limits_trust_to_the_bundle() {
     let dir = std::env::temp_dir().join(format!("ruri-dll-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();

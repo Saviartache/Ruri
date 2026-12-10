@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 #[cfg(feature = "benchmark")]
 mod benchmark;
+mod options;
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 

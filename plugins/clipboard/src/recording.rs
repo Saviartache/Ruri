@@ -1,0 +1,135 @@
+use crate::history::{History, Options};
+use ruri_plugin_sdk::{
+    HostOperation, Method, Outcome, RpcError, Search, SearchResult, Value, View,
+};
+use ruri_storage::PrivateFile;
+use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+pub(super) struct Recording {
+    options: Arc<Options>,
+    history: History,
+    dirty: bool,
+}
+
+fn now() -> Result<u64, RpcError> {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|t| t.as_secs())
+        .map_err(|_| RpcError::new("Check the Windows clock"))
+}
+
+fn storage_error() -> RpcError {
+    RpcError::new("Cannot access encrypted clipboard history")
+}
+
+impl Recording {
+    pub fn load(options: Arc<Options>) -> Result<Self, RpcError> {
+        let history = if options.record {
+            PrivateFile::Clipboard
+                .load()
+                .map_err(|_| storage_error())?
+                .map(|bytes| serde_json::from_slice(&bytes).map_err(|_| storage_error()))
+                .transpose()?
+                .unwrap_or_default()
+        } else {
+            History::default()
+        };
+        let mut data = Self {
+            options,
+            history,
+            dirty: false,
+        };
+        data.expire()?;
+        Ok(data)
+    }
+
+    fn save(&mut self) -> Result<(), RpcError> {
+        self.dirty = true;
+        let bytes = serde_json::to_vec(&self.history).map_err(|_| storage_error())?;
+        PrivateFile::Clipboard
+            .save(&bytes)
+            .map_err(|_| storage_error())?;
+        self.dirty = false;
+        Ok(())
+    }
+
+    pub fn expire(&mut self) -> Result<(), RpcError> {
+        if self.history.expire(now()?, self.options.ttl) || self.dirty {
+            self.save()?;
+        }
+        Ok(())
+    }
+
+    #[cfg(windows)]
+    pub fn capture(&mut self, text: String) -> Result<(), RpcError> {
+        let time = now()?;
+        if self.history.record(text, time) {
+            self.history.expire(time, self.options.ttl);
+            self.save()?;
+        }
+        Ok(())
+    }
+
+    fn enabled(&self) -> Result<(), RpcError> {
+        if !self.options.record {
+            return Err(RpcError::new(
+                "Enable recording in Settings → Plugins → Clipboard History",
+            ));
+        }
+        Ok(())
+    }
+
+    pub fn search(&self, search: Search) -> Result<Vec<SearchResult>, RpcError> {
+        self.enabled()?;
+        Ok(self
+            .history
+            .search(&search.query, search.limit, self.options.copy))
+    }
+
+    pub fn invoke(&mut self, method: Method) -> Result<Outcome, RpcError> {
+        let (Method::CommandExecute(call) | Method::ActionExecute(call)) = method else {
+            return Err(RpcError::new("Unsupported clipboard operation"));
+        };
+        let id = call.result_id.as_deref().unwrap_or_default();
+        if call.action_id == "clear" {
+            return Ok(Outcome::RequestConfirmation {
+                message: "Delete all clipboard history saved by Ruri?".into(),
+                action_id: "erase".into(),
+            });
+        }
+        if call.action_id == "erase" {
+            self.history.clear();
+            self.save()?;
+            return Ok(Outcome::RefreshSearch("Clipboard history cleared".into()));
+        }
+        self.enabled()?;
+        match call.action_id.as_str() {
+            "next" => self.history.next(),
+            "reset" => {
+                self.history.reset();
+                Ok(Outcome::Notification("Paste sequence reset".into()))
+            }
+            "delete" => {
+                self.history.delete(id)?;
+                self.save()?;
+                Ok(Outcome::RefreshSearch("Clipboard item deleted".into()))
+            }
+            "preview" => Ok(Outcome::PushView(View::Detail {
+                id: "preview".into(),
+                title: "Clipboard item".into(),
+                fields: vec![("Text".into(), Value::Text(self.history.resolve(id)?.into()))],
+                actions: vec![],
+            })),
+            "copy" | "paste" => {
+                let text = self.history.resolve(id)?.to_owned();
+                Ok(Outcome::HostOperation(if call.action_id == "copy" {
+                    HostOperation::Copy(text)
+                } else {
+                    HostOperation::Paste(text)
+                }))
+            }
+            _ => Err(RpcError::new("Unknown clipboard command")),
+        }
+    }
+}

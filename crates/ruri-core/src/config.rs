@@ -1,6 +1,6 @@
 //! Bounded configuration files and plugin discovery before daemon startup.
 use crate::Plugin;
-use ruri_protocol::{Manifest, Permission, Settings};
+use ruri_protocol::{Binding, Manifest, Permission, Settings};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
@@ -24,6 +24,8 @@ struct Preference {
     enabled: bool,
     global: bool,
     settings: Settings,
+    #[serde(default)]
+    bindings: BTreeMap<String, Binding>,
 }
 
 /// Versioned, per-user preferences. Contains no credentials.
@@ -103,6 +105,12 @@ impl Config {
                     enabled: plugin.enabled,
                     global: plugin.global,
                     settings: plugin.settings.clone(),
+                    bindings: m
+                        .commands
+                        .iter()
+                        .filter(|c| c.binding != Binding::default())
+                        .map(|c| (c.id.clone(), c.binding.clone()))
+                        .collect(),
                 },
             );
         }
@@ -142,7 +150,7 @@ impl Config {
         bundled: bool,
         library: Option<&std::ffi::OsStr>,
     ) -> Result<Plugin, String> {
-        let manifest: Manifest =
+        let mut manifest: Manifest =
             serde_json::from_slice(bytes).map_err(|_| "Invalid manifest JSON")?;
         let file = manifest.validate()?;
         let base = dir.canonicalize().map_err(|_| "Missing plugin folder")?;
@@ -169,14 +177,26 @@ impl Config {
             }
         }
         let bundled_files = bundled && manifest.id == "ruri.files";
+        if bundled_files && !cfg!(windows) {
+            manifest
+                .settings
+                .retain(|f| !matches!(f.id.as_str(), "external" | "guard_space"));
+        }
         let pref = self.plugins.get(&manifest.id).filter(|p| {
             // Moving a trusted bundle must not re-enable disabled sources or drop exclusions.
             (p.executable == executable
-                || (bundled_files && p.executable.file_name() == executable.file_name()))
+                || (bundled && p.executable.file_name() == executable.file_name()))
                 && p.version == manifest.version
                 && p.permissions == manifest.permissions
         });
         let mut settings = Settings::new();
+        if let Some(pref) = pref {
+            for command in &mut manifest.commands {
+                if let Some(binding) = pref.bindings.get(&command.id) {
+                    command.binding = binding.clone();
+                }
+            }
+        }
         // Existing custom-only Files installations must not gain additional search sources.
         let custom_files = bundled_files
             && pref

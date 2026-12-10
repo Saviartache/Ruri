@@ -1,6 +1,7 @@
 use super::*;
 use ruri_protocol::{Batch, Lifecycle, Manifest, VERSION};
 
+mod commands;
 mod navigation;
 
 fn app(ids: &[&str]) -> App {

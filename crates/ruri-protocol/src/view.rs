@@ -90,6 +90,7 @@ pub enum HostOperation {
     OpenPath(NativePath),
     RevealPath(NativePath),
     Copy(String),
+    Paste(String),
 }
 
 impl HostOperation {
@@ -99,6 +100,7 @@ impl HostOperation {
             Self::OpenPath(_) => crate::Permission::OpenPath,
             Self::RevealPath(_) => crate::Permission::RevealPath,
             Self::Copy(_) => crate::Permission::ClipboardWrite,
+            Self::Paste(_) => crate::Permission::Paste,
         }
     }
 }

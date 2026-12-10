@@ -38,6 +38,7 @@ fn manifest() -> Value {
         "id":"lookup", "name":"Test", "description":"test", "version":"1",
         "protocol_version":1, "lifecycle":"persistent", "global_search":true,
         "entrypoint":{(std::env::consts::OS):"lookup.exe"},
+        "commands":[{"id":"find","title":"Find","mode":"search","binding":{"shortcut":"Ctrl+Z"}}],
         "settings":[{"id":"folder","kind":"text","title":"Folder","default":"initial"}]
     })
 }
@@ -57,6 +58,10 @@ fn third_party_consent_is_bound_to_path_version_and_permissions() {
     let plugin = &mut plugins[0];
     assert!(!plugin.enabled && !plugin.global);
     assert_eq!(plugin.settings["folder"], "initial");
+    let binding = &mut plugin.manifest.commands[0].binding;
+    assert!(binding.shortcut.is_empty());
+    binding.alias = "lookup".into();
+    binding.shortcut = "Ctrl+Alt+L".into();
     plugin.enabled = true;
     plugin.global = true;
     plugin.settings.insert("folder".into(), "архив".into());
@@ -68,6 +73,9 @@ fn third_party_consent_is_bound_to_path_version_and_permissions() {
     let (stored, _) = discover(&restored, &[], &root.0);
     assert!(stored[0].enabled && stored[0].global);
     assert_eq!(stored[0].settings["folder"], "архив");
+    let binding = &stored[0].manifest.commands[0].binding;
+    assert_eq!(binding.alias, "lookup");
+    assert_eq!(binding.shortcut, "Ctrl+Alt+L");
 
     for (field, value) in [
         ("version", json!("2")),
@@ -79,6 +87,7 @@ fn third_party_consent_is_bound_to_path_version_and_permissions() {
         let (found, _) = discover(&restored, &[], &root.0);
         assert!(!found[0].enabled && !found[0].global);
         assert_eq!(found[0].settings["folder"], "initial");
+        assert_eq!(found[0].manifest.commands[0].binding, Default::default());
     }
     write_manifest(&dir, manifest());
     fs::rename(&dir, root.0.join("moved")).unwrap();

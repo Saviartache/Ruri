@@ -147,6 +147,11 @@ fn watch(
                     {
                         continue;
                     }
+                    let path = if rules.ignore_files && crate::policy::ignore_file(&path) {
+                        path.parent().map_or_else(|| path.clone(), PathBuf::from)
+                    } else {
+                        path
+                    };
                     if rules.included(&path) && sender.try_send(Some(path)).is_err() {
                         flags.lost_events(&sender);
                         break;

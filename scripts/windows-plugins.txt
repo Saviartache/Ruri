@@ -1,0 +1,10 @@
+files
+applications
+calculator
+calendar
+clipboard
+emoji
+snippets
+system
+typing
+windows

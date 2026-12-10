@@ -1,0 +1,10 @@
+[package]
+name = "ruri-app-catalog"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+dirs.workspace = true
+ruri-plugin-sdk.workspace = true
+walkdir.workspace = true

@@ -1,0 +1,17 @@
+{
+  "id": "ruri.typing",
+  "name": "Typing Practice",
+  "description": "Practice in English and Russian. Track speed and accuracy.",
+  "version": "0.1.0",
+  "protocol_version": 1,
+  "entrypoint": { "windows": "ruri-typing.dll" },
+  "lifecycle": "idle_timeout",
+  "aliases": ["type"],
+  "commands": [
+    { "id": "start", "title": "Start Typing Practice", "mode": "action" }
+  ],
+  "settings": [
+    { "id": "language", "title": "Exercises", "kind": { "select": ["All", "English", "Русский"] }, "default": "All" },
+    { "id": "custom", "title": "Your own exercises · one per line, up to 200 characters", "kind": "multiline" }
+  ]
+}

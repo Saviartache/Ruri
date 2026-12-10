@@ -1,6 +1,6 @@
 use crate::index::{Index, Record};
 use crate::path::{descendants, encode};
-use crate::policy::Policy;
+use crate::policy::{Filters, Policy};
 use rusqlite::{Result, params};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -25,6 +25,7 @@ impl Index {
     }
 
     pub fn reconcile(&mut self, policy: &Policy, stop: &AtomicBool) -> Result<usize> {
+        policy.check_space()?;
         let generation = self.generation()?;
         let mut skipped = 0;
         for root in &policy.roots {
@@ -59,12 +60,14 @@ impl Index {
     ) -> Result<usize> {
         let mut batch = Vec::with_capacity(BATCH);
         let mut skipped = 0;
-        let walker = WalkDir::new(root)
+        let Ok(mut filters) = Filters::scan(policy, root) else {
+            return Ok(1);
+        };
+        let mut walker = WalkDir::new(root)
             .follow_links(false)
             .follow_root_links(false)
-            .into_iter()
-            .filter_entry(|e| !e.file_type().is_symlink() && policy.included(e.path()));
-        for entry in walker {
+            .into_iter();
+        while let Some(entry) = walker.next() {
             if stop.load(Ordering::Relaxed) {
                 return Ok(skipped);
             }
@@ -77,15 +80,42 @@ impl Index {
             }
             let Ok(meta) = entry.metadata() else {
                 skipped += 1;
+                if entry.file_type().is_dir() {
+                    walker.skip_current_dir();
+                }
                 continue;
             };
-            batch.push(Record::new(
-                entry.into_path(),
-                meta.is_dir(),
-                meta.len(),
-                modified(meta.modified()),
-            ));
-            if batch.len() == BATCH {
+            let mut included = policy.included(entry.path());
+            #[cfg(windows)]
+            {
+                use walkdir::os::windows::MetadataExt;
+                included &= policy.attributes_allowed(meta.file_attributes());
+            }
+            if included {
+                included = filters
+                    .check(entry.path(), meta.is_dir())
+                    .unwrap_or_else(|_| {
+                        skipped += 1;
+                        false
+                    });
+            }
+            if !included {
+                if meta.is_dir() {
+                    walker.skip_current_dir();
+                }
+                continue;
+            }
+            batch.push(
+                Record::new(
+                    entry.into_path(),
+                    meta.is_dir(),
+                    meta.len(),
+                    modified(meta.modified()),
+                )
+                .with_content(policy.content),
+            );
+            if batch.len() == if policy.content { 32 } else { BATCH } {
+                policy.check_space()?;
                 self.upsert(&batch, generation)?;
                 batch.clear();
             }
@@ -100,6 +130,7 @@ impl Index {
         paths: &[PathBuf],
         stop: &AtomicBool,
     ) -> Result<usize> {
+        policy.check_space()?;
         let generation = self.generation()?;
         let mut skipped = 0;
         let mut files = Vec::new();
@@ -112,7 +143,10 @@ impl Index {
                 match path.symlink_metadata() {
                     Ok(m) if m.is_file() => {
                         let time = modified(m.modified());
-                        files.push(Record::new(path.clone(), false, m.len(), time));
+                        files.push(
+                            Record::new(path.clone(), false, m.len(), time)
+                                .with_content(policy.content),
+                        );
                         if !self.was_folder(path)? {
                             continue;
                         }

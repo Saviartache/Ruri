@@ -3,11 +3,20 @@ use rusqlite::{Connection, Result, params};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+#[derive(Default)]
+pub(crate) enum Body {
+    #[default]
+    Unchanged,
+    Remove,
+    Text(String),
+}
+
 pub(crate) struct Record {
     pub path: PathBuf,
     pub folder: bool,
     pub size: u64,
     pub modified: i64,
+    pub body: Body,
 }
 
 impl Record {
@@ -17,6 +26,7 @@ impl Record {
             folder,
             size,
             modified,
+            body: Body::Unchanged,
         }
     }
 }
@@ -50,11 +60,15 @@ impl Index {
     }
 
     pub fn configure(&self, key: &str) -> Result<()> {
-        self.connection.execute(
+        let tx = self.connection.unchecked_transaction()?;
+        let changed = tx.execute(
             "UPDATE state SET minimum=generation+1, policy=?1 WHERE policy<>?1",
             [key],
         )?;
-        Ok(())
+        if changed != 0 {
+            tx.execute("INSERT INTO bodies(bodies) VALUES('delete-all')", [])?;
+        }
+        tx.commit()
     }
 
     pub fn upsert(&mut self, batch: &[Record], generation: i64) -> Result<()> {
@@ -74,8 +88,9 @@ impl Index {
             let name = path.file_name().unwrap_or_default().to_string_lossy();
             let parent = path.parent().unwrap_or(Path::new("")).to_string_lossy();
             let ext = path.extension().unwrap_or_default().to_string_lossy();
+            let key = encode(path);
             stmt.execute(params![
-                encode(path),
+                key,
                 name,
                 name.to_lowercase(),
                 parent.to_lowercase(),
@@ -86,6 +101,22 @@ impl Index {
                 item.modified,
                 generation,
             ])?;
+            match &item.body {
+                Body::Unchanged => {}
+                Body::Text(text) => {
+                    tx.prepare_cached(
+                        "INSERT OR REPLACE INTO bodies(rowid,body)
+                         SELECT id,?2 FROM files WHERE path=?1",
+                    )?
+                    .execute(params![key, text])?;
+                }
+                Body::Remove => {
+                    tx.prepare_cached(
+                        "DELETE FROM bodies WHERE rowid=(SELECT id FROM files WHERE path=?1)",
+                    )?
+                    .execute([key])?;
+                }
+            }
         }
         drop(stmt);
         tx.commit()

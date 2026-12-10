@@ -3,7 +3,11 @@
 mod control;
 mod instance;
 mod integration;
+#[cfg(windows)]
+mod paste;
 mod path;
+#[cfg(windows)]
+pub use paste::Target;
 #[cfg(windows)]
 mod plugin_host;
 

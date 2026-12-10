@@ -78,6 +78,16 @@ impl Response {
     /// Bound render work independently of transport size.
     pub fn validate(&self) -> Result<(), String> {
         let valid = match self {
+            Self::Success {
+                result: Outcome::Practice(lines),
+                ..
+            } => {
+                (1..=64).contains(&lines.len())
+                    && lines.iter().all(|line| {
+                        (1..=200).contains(&line.chars().count())
+                            && !line.contains(char::is_control)
+                    })
+            }
             Self::Results(batch) => items(&batch.results),
             Self::Success {
                 result: Outcome::PushView(v) | Outcome::ReplaceView(v) | Outcome::UpdateView(v),
@@ -85,7 +95,7 @@ impl Response {
             } => v.valid(),
             Self::Progress { message, .. }
             | Self::Success {
-                result: Outcome::Notification(message),
+                result: Outcome::Notification(message) | Outcome::RefreshSearch(message),
                 ..
             } => message.len() <= 2048,
             Self::Failure { error, .. } => error.message.len() <= 2048,

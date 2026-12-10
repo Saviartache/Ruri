@@ -1,5 +1,5 @@
 use super::*;
-use iced::widget::column;
+use iced::widget::{column, rich_text, span};
 use uikit::tokens::ink;
 use uikit::widgets::Badge;
 
@@ -22,6 +22,58 @@ fn result_icon(item: &SearchResult) -> char {
     }
 }
 
+pub(crate) fn plugin_icon(name: &str) -> char {
+    match name {
+        "Applications" => glyph::PLAY,
+        "Files" => glyph::FOLDER,
+        "Calculator" => glyph::PLUS,
+        "Calendar" => glyph::CALENDAR,
+        "Clipboard History" => glyph::CLIPBOARD,
+        "Emoji & Symbols" => glyph::STAR,
+        "Snippets" => glyph::FILE_TEXT,
+        "System Actions" => glyph::COG,
+        "Typing Practice" => glyph::PENCIL,
+        "Window Management" => glyph::TABLE,
+        _ => glyph::PUZZLE_PIECE,
+    }
+}
+
+fn preview<'a>(item: &'a SearchResult, source: &str) -> Element<'a> {
+    if matches!(source, "Calculator" | "Clipboard History")
+        && let Some(color) = [&item.title, &item.subtitle].into_iter().find_map(|s| {
+            if s.is_ascii() && s.starts_with('#') {
+                s.parse::<iced::Color>().ok()
+            } else {
+                None
+            }
+        })
+    {
+        return symbol(glyph::CIRCLE).color(color).into();
+    }
+    if matches!(item.icon, Icon::Plugin) {
+        return symbol(plugin_icon(source)).into();
+    }
+    symbol(result_icon(item)).into()
+}
+
+fn expression(value: &str) -> Element<'_> {
+    let spans: Vec<_> = value
+        .char_indices()
+        .map(|(i, c)| {
+            let s = span::<(), iced::Font>(&value[i..i + c.len_utf8()]);
+            if "+-*/×÷^%()".contains(c) {
+                s.color(iced::color!(0x578bdf))
+            } else {
+                s
+            }
+        })
+        .collect();
+    rich_text(spans)
+        .size(type_scale::LEAD)
+        .wrapping(text::Wrapping::None)
+        .into()
+}
+
 pub(crate) fn item<'a>(
     item: &'a SearchResult,
     i: usize,
@@ -29,12 +81,26 @@ pub(crate) fn item<'a>(
     source: &'a str,
 ) -> Element<'a> {
     let line = |s: &'a str| text(s).wrapping(text::Wrapping::None);
-    let title = line(&item.title).size(type_scale::TITLE).style(text::base);
+    let mut title = line(&item.title).size(type_scale::TITLE).style(text::base);
+    if source == "Emoji & Symbols" && item.id == item.title {
+        title = title
+            .font(iced::Font::with_name("Segoe UI Emoji"))
+            .shaping(text::Shaping::Advanced)
+            .size(22);
+    }
     let mut label = column![title].spacing(gap::XS);
-    if !item.subtitle.is_empty() {
+    if source == "Calculator"
+        && item.subtitle.len() <= 512
+        && item
+            .metadata
+            .as_ref()
+            .is_some_and(|m| m["expression"] == true)
+    {
+        label = label.push(expression(&item.subtitle));
+    } else if !item.subtitle.is_empty() {
         label = label.push(line(&item.subtitle).size(type_scale::LEAD).style(caption));
     }
-    let icon = container(symbol(result_icon(item))).center(32);
+    let icon = container(preview(item, source)).center(32);
     let mut content = row![icon, container(label).width(Fill).clip(true)]
         .spacing(gap::MD)
         .align_y(Center);

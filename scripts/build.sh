@@ -11,8 +11,9 @@ for tool in cargo "$CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER" upx zip unzip; do
     command -v "$tool" >/dev/null || { printf 'Missing tool: %s\n' "$tool" >&2; exit 1; }
 done
 
+source scripts/windows-plugins.sh
 cargo build --release --target "$target" --locked --target-dir "$target_dir" \
-    -p ruri-desktop -p ruri-files --bin ruri --lib
+    -p ruri-desktop "${packages[@]}" --bin ruri --lib
 
 package=$(cargo pkgid --locked -p ruri-desktop)
 version=${package##*[#@]}
@@ -21,13 +22,13 @@ mkdir -p dist
 stage=$(mktemp -d "$PWD/dist/.ruri.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
 
-# Keep the Cargo output intact and the DLL's manifest readable before launch.
+# Compress only the executable so each DLL's manifest stays readable before launch.
 upx --best --lzma -o "$stage/ruri.exe" "$release/ruri.exe"
 upx -t "$stage/ruri.exe"
-mkdir "$stage/plugins"
-cp "$release/ruri_files.dll" "$stage/plugins/ruri-files.dll"
+stage_plugins "$release" "$stage/plugins"
 
-(cd "$stage" && zip -qX "$archive" ruri.exe plugins/ruri-files.dll)
+(cd "$stage" && zip -qX "$archive" ruri.exe plugins/*.dll)
 unzip -tq "$stage/$archive"
+[[ $(unzip -Z1 "$stage/$archive" | wc -l) -eq 11 ]] || { echo 'Incomplete Windows ZIP' >&2; exit 1; }
 mv -f -- "$stage/$archive" "dist/$archive"
 printf 'Created %s/dist/%s\n' "$PWD" "$archive"

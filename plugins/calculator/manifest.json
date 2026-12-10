@@ -1,0 +1,25 @@
+{
+  "id": "ruri.calculator",
+  "name": "Calculator",
+  "description": "Evaluate expressions, convert CSS units and colors, or open a web lookup",
+  "version": "0.1.0",
+  "protocol_version": 1,
+  "entrypoint": { "windows": "ruri-calculator.dll" },
+  "lifecycle": "idle_timeout",
+  "aliases": ["calc"],
+  "global_search": true,
+  "permissions": ["host.clipboard.write"],
+  "commands": [
+    { "id": "history", "title": "Calculator History", "description": "Search the last 100 copied results", "mode": "search" },
+    { "id": "clear", "title": "Clear Calculator History", "mode": "action" }
+  ],
+  "settings": [
+    { "id": "highlight", "title": "Highlight operators", "kind": "toggle", "default": "true" },
+    { "id": "colors", "title": "Color preview and HEX / RGB conversion", "kind": "toggle", "default": "true" },
+    { "id": "base", "title": "Pixels per rem / em", "kind": "number", "default": "16", "required": true },
+    { "id": "flights", "title": "Flight tracker in browser · SU123", "kind": "toggle", "default": "true" },
+    { "id": "weather", "title": "Weather in browser · weather London", "kind": "toggle", "default": "true" },
+    { "id": "travel", "title": "Travel time in Google Maps · Paris to Lyon", "kind": "toggle", "default": "true" },
+    { "id": "stocks", "title": "Stock quotes in browser · $AAPL", "kind": "toggle", "default": "true" }
+  ]
+}

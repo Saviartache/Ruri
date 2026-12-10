@@ -51,7 +51,7 @@ jobs:
           if [[ "$RUNNER_OS" == Linux ]]; then
             desktop-file-validate assets/linux/ruri.desktop
           fi
-      - name: Package Windows DLL and verify the worker protocol
+      - name: Package Windows plugins and verify every worker
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -59,7 +59,10 @@ jobs:
           $stage = Join-Path $env:RUNNER_TEMP "Ruri build"
           New-Item -ItemType Directory "$stage/plugins" | Out-Null
           Copy-Item target/release/ruri.exe $stage
-          Copy-Item target/release/ruri_files.dll "$stage/plugins/ruri-files.dll"
+          foreach ($plugin in Get-Content scripts/windows-plugins.txt) {
+            if ($plugin -cnotmatch '^[a-z][a-z0-9_]*$') { throw 'Invalid plugin name' }
+            Copy-Item "target/release/ruri_$plugin.dll" "$stage/plugins/ruri-$plugin.dll"
+          }
           $archive = "$env:RUNNER_TEMP/ruri-windows.zip"
           Compress-Archive -Path "$stage/*" -DestinationPath $archive
           $bundle = Join-Path $env:RUNNER_TEMP "Тест Ruri"

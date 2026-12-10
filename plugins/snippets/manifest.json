@@ -1,0 +1,24 @@
+{
+  "id": "ruri.snippets",
+  "name": "Snippets",
+  "description": "Find, edit and insert reusable text from Ruri",
+  "version": "0.1.0",
+  "protocol_version": 1,
+  "entrypoint": { "windows": "ruri-snippets.dll" },
+  "lifecycle": "on_demand",
+  "global_search": true,
+  "aliases": ["snip", "snippets"],
+  "permissions": ["host.clipboard.write", "host.paste"],
+  "commands": [
+    { "id": "search", "title": "Search Snippets", "description": "Find saved text by name or keyword", "mode": "search" },
+    { "id": "create", "title": "Create Snippet", "description": "Save a reusable text or code fragment", "mode": "action" },
+    { "id": "import", "title": "Import Snippets", "description": "Add snippets from a local JSON file", "mode": "action" },
+    { "id": "export", "title": "Export Snippets", "description": "Save an unencrypted JSON copy", "mode": "action" }
+  ],
+  "settings": [
+    { "id": "expand", "title": "Expand keywords in Ruri on Enter", "kind": "toggle", "default": "true" },
+    { "id": "within", "title": "Expand keywords at the end of words", "kind": "toggle", "default": "false" },
+    { "id": "primary", "title": "Primary action", "kind": { "select": ["Paste", "Copy"] }, "default": "Paste" },
+    { "id": "confirm", "title": "Ask before deleting snippets", "kind": "toggle", "default": "true" }
+  ]
+}

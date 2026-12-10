@@ -22,6 +22,7 @@ enum Tier {
     Name,
     Extension,
     Location,
+    Content,
 }
 
 impl Query {
@@ -54,7 +55,7 @@ impl Query {
         tier: Tier,
     ) -> Result<()> {
         let mut sql = String::from("SELECT f.id,f.path,f.folder,f.folded FROM ");
-        let term = matches!(tier, Tier::Name | Tier::Location)
+        let term = matches!(tier, Tier::Name | Tier::Location | Tier::Content)
             .then(|| format!("\"{}\"", self.text.replace('"', "\"\"")));
         sql.push_str(match tier {
             // SQLite BINARY order is UTF-8 byte order. 0xff sorts above any continuation.
@@ -70,6 +71,10 @@ impl Query {
             Tier::Location => {
                 "parents CROSS JOIN files f ON f.id=parents.rowid WHERE parents MATCH ?1
                  AND instr(f.folded,?2)=0"
+            }
+            Tier::Content => {
+                "bodies CROSS JOIN files f ON f.id=bodies.rowid WHERE bodies MATCH ?1
+                 AND f.folder=0 AND instr(f.folded,?2)=0 AND instr(f.location,?2)=0"
             }
         });
         sql.push_str(" AND f.generation>=(SELECT minimum FROM state)");
@@ -98,6 +103,7 @@ impl Query {
                 Tier::Name => 0.75,
                 Tier::Extension => 0.6,
                 Tier::Location => 0.45,
+                Tier::Content => 0.35,
             };
             hits.push(Hit {
                 id: row.get(0)?,
@@ -119,7 +125,7 @@ pub(crate) fn search(db: &Connection, input: &str, limit: usize) -> Result<Vec<H
     }
     query.collect(db, limit, &mut hits, Tier::Prefix)?;
     if query.text.chars().nth(2).is_some() {
-        for tier in [Tier::Name, Tier::Extension, Tier::Location] {
+        for tier in [Tier::Name, Tier::Extension, Tier::Location, Tier::Content] {
             if hits.len() == limit {
                 break;
             }

@@ -69,6 +69,8 @@ pub struct Search {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Invocation {
     pub session_id: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_window: Option<u64>,
     pub action_id: String,
     pub result_id: Option<String>,
     pub view_id: Option<String>,
@@ -93,6 +95,8 @@ pub enum Outcome {
     Ready { protocol_version: u32 },
     None,
     Notification(String),
+    RefreshSearch(String),
+    Practice(Vec<String>),
     HostOperation(HostOperation),
     PushView(View),
     ReplaceView(View),

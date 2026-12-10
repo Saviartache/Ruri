@@ -32,10 +32,31 @@ pub(super) enum Change {
     Step(isize),
     Adjust(isize),
     Save,
-    Command(usize, String),
+    Command(usize, usize),
+    Alias(usize, usize, String),
+    Hotkey(usize, usize, String),
+    Available(usize, usize, bool),
+    Reset(usize),
 }
 
 impl Draft {
+    fn changed(&self, config: &Config, plugins: &[Plugin]) -> bool {
+        self.config.shortcut != config.shortcut
+            || self.config.dark != config.dark
+            || self.config.debounce_ms != config.debounce_ms
+            || self.config.keep_window != config.keep_window
+            || self.plugins.iter().zip(plugins).any(|(a, b)| {
+                a.enabled != b.enabled
+                    || a.global != b.global
+                    || a.settings != b.settings
+                    || a.manifest
+                        .commands
+                        .iter()
+                        .zip(&b.manifest.commands)
+                        .any(|(x, y)| x.binding != y.binding)
+            })
+    }
+
     pub(super) fn dark(&self) -> bool {
         self.config.dark
     }
@@ -62,6 +83,7 @@ impl App {
             return;
         }
         self.cancel();
+        self.practice = None;
         self.notice.clear();
         self.menu = None;
         self.confirmation = None;
@@ -120,22 +142,35 @@ impl App {
             Change::Enabled(i, v) => draft.plugins[i].enabled = v,
             Change::Global(i, v) => draft.plugins[i].global = v,
             Change::Delay(v) => draft.config.debounce_ms = u64::from(v),
-            Change::Command(i, action_id) => {
+            Change::Alias(i, j, s) => draft.plugins[i].manifest.commands[j].binding.alias = s,
+            Change::Hotkey(i, j, s) => draft.plugins[i].manifest.commands[j].binding.shortcut = s,
+            Change::Available(i, j, v) => {
+                draft.plugins[i].manifest.commands[j].binding.disabled = !v
+            }
+            Change::Reset(i) => {
+                let plugin = &mut draft.plugins[i];
+                for f in &plugin.manifest.settings {
+                    plugin.settings.insert(f.id.clone(), f.default.clone());
+                    if f.kind == Kind::Multiline {
+                        draft.editors.insert(
+                            format!("{i}/{}", f.id),
+                            text_editor::Content::with_text(&f.default),
+                        );
+                    }
+                }
+            }
+            Change::Command(i, j) => {
                 let plugin = &self.plugins[i];
-                if !plugin.enabled || plugin.settings != draft.plugins[i].settings {
+                if !plugin.enabled
+                    || plugin.manifest.commands[j].binding.disabled
+                    || draft.changed(&self.config, &self.plugins)
+                {
                     self.notice.show(
                         NeonStatus::Warning,
                         "Save settings before running this command",
                     );
                 } else {
-                    self.invoke(
-                        plugin.manifest.id.clone(),
-                        Method::CommandExecute(Invocation {
-                            action_id,
-                            session_id: 1,
-                            ..Invocation::default()
-                        }),
-                    );
+                    return self.run_command(i, j);
                 }
             }
             Change::Save => return self.save(),
@@ -159,9 +194,15 @@ impl App {
                 return scroll::reveal().chain(operation::focus(id));
             }
         }
-        if draft.config.shortcut != self.config.shortcut
+        if let Err(e) = commands::validate_aliases(&draft.plugins) {
+            self.notice.show(NeonStatus::Error, e);
+            return Task::none();
+        }
+        if (draft.config.shortcut != self.config.shortcut
+            || commands::has_shortcuts(&draft.plugins)
+            || commands::has_shortcuts(&self.plugins))
             && let Some(integration) = self.integration.as_mut()
-            && let Err(e) = integration.set_shortcut(&draft.config.shortcut)
+            && let Err(e) = commands::register(integration, &draft.config, &draft.plugins)
         {
             self.notice.show(NeonStatus::Error, e);
             draft.selected = Choice::Theme;
@@ -198,9 +239,11 @@ impl App {
         };
         if let Err(mut error) = result {
             draft.saving = false;
-            if draft.config.shortcut != self.config.shortcut
+            if (draft.config.shortcut != self.config.shortcut
+                || commands::has_shortcuts(&draft.plugins)
+                || commands::has_shortcuts(&self.plugins))
                 && let Some(integration) = self.integration.as_mut()
-                && let Err(e) = integration.set_shortcut(&self.config.shortcut)
+                && let Err(e) = commands::register(integration, &self.config, &self.plugins)
             {
                 error.push_str(" · ");
                 error.push_str(&e);

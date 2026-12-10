@@ -20,6 +20,8 @@ pub enum Permission {
     RevealPath,
     #[serde(rename = "host.clipboard.write")]
     ClipboardWrite,
+    #[serde(rename = "host.paste")]
+    Paste,
 }
 
 /// Search commands enter a scoped session. Actions execute immediately on selection.
@@ -38,6 +40,17 @@ pub struct Command {
     #[serde(default)]
     pub description: String,
     pub mode: Mode,
+    /// Assigned only by the host. A manifest cannot register global shortcuts.
+    #[serde(skip)]
+    pub binding: Binding,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Binding {
+    pub disabled: bool,
+    pub alias: String,
+    pub shortcut: String,
 }
 
 /// Installation metadata. Entrypoints use Rust OS names as keys.
@@ -91,7 +104,7 @@ impl Manifest {
             || self.name.trim().is_empty()
             || self.name.len() > 128
             || self.version.trim().is_empty()
-            || self.commands.len() > 64
+            || self.commands.len() > 96
             || self.settings.len() > 32
             || self.aliases.len() > 16
             || !unique(self.aliases.iter().map(String::as_str))

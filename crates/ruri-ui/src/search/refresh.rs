@@ -73,11 +73,16 @@ impl App {
         self.confirmation = None;
         self.notice.clear();
         let quick_access = self.showing_quick_access();
+        self.session.search.query = query;
+        if self.emoji_columns().is_some() {
+            self.emoji.1 = 0;
+        } else {
+            self.emoji = (0, 0);
+        }
         let refresh = self.refresh.insert(Refresh {
             quick_access,
             timer: None,
         });
-        self.session.search.query = query;
         let generation = self.next_id;
         let delay = self.config.debounce_ms;
         if delay == 0 || self.session.search.query.is_empty() {
@@ -112,19 +117,19 @@ impl App {
                 return Task::none();
             }
         };
-        let search = Search {
+        let mut search = Search {
             session_id: 1,
             query_id: id,
             query: route.query,
             limit: LIMIT,
             timeout_ms: 5000,
-            context: self
-                .session
-                .search
-                .scope
-                .as_ref()
-                .and_then(|s| s.command.clone()),
+            context: route.command,
         };
+        if let Some(columns) = self.emoji_columns() {
+            let (group, page) = self.emoji;
+            search.limit = columns * 5;
+            search.context = Some(format!("grid:{group}:{}", page * search.limit));
+        }
         for plugin in route.plugins {
             if self.send(Instruction::Call {
                 plugin: plugin.clone(),

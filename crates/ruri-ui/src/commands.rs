@@ -1,0 +1,145 @@
+use super::*;
+use ruri_core::session::Scope;
+use ruri_protocol::Mode;
+
+pub(super) fn needs_previous_focus(plugin: &str, action: &str) -> bool {
+    plugin == "ruri.system" && matches!(action, "clipboard" | "snap_layouts")
+}
+
+pub(super) fn has_shortcuts(plugins: &[Plugin]) -> bool {
+    plugins.iter().any(|p| {
+        p.enabled
+            && p.manifest
+                .commands
+                .iter()
+                .any(|c| !c.binding.disabled && !c.binding.shortcut.is_empty())
+    })
+}
+
+pub(super) fn register(
+    integration: &mut Integration,
+    config: &Config,
+    plugins: &[Plugin],
+) -> Result<(), String> {
+    let active = plugins.iter().enumerate().filter(|(_, p)| p.enabled);
+    let keys = active.flat_map(|(i, plugin)| {
+        plugin
+            .manifest
+            .commands
+            .iter()
+            .enumerate()
+            .filter_map(move |(j, c)| {
+                let b = &c.binding;
+                (!b.disabled && !b.shortcut.is_empty()).then_some((i, j, b.shortcut.as_str()))
+            })
+    });
+    integration.set_shortcuts(&config.shortcut, keys)
+}
+
+pub(super) fn validate_aliases(plugins: &[Plugin]) -> Result<(), String> {
+    let active = || plugins.iter().filter(|p| p.enabled);
+    let mut aliases: BTreeSet<_> = active()
+        .flat_map(|p| &p.manifest.aliases)
+        .map(|s| s.to_ascii_lowercase())
+        .collect();
+    for c in active().flat_map(|p| &p.manifest.commands) {
+        let binding = &c.binding;
+        if binding.disabled || binding.alias.is_empty() {
+            continue;
+        }
+        let alias = &binding.alias;
+        if alias.len() > 64 || alias.contains(char::is_whitespace) || alias.starts_with(':') {
+            return Err(format!("Invalid alias for {}", c.title));
+        }
+        if !aliases.insert(alias.to_ascii_lowercase()) {
+            return Err(format!("Duplicate alias: {alias}"));
+        }
+    }
+    Ok(())
+}
+
+impl App {
+    pub(super) fn shortcut(&mut self, id: u32) -> Task<Message> {
+        match self.integration.as_ref().and_then(|i| i.shortcut(id)) {
+            Some(None) => self.control(Control::Toggle),
+            Some(Some((i, j))) if self.in_search() && self.confirmation.is_none() => {
+                self.run_command(i, j)
+            }
+            _ => Task::none(),
+        }
+    }
+
+    pub(super) fn run_command(&mut self, i: usize, j: usize) -> Task<Message> {
+        let Some(p) = self.plugins.get(i).filter(|p| p.enabled) else {
+            return Task::none();
+        };
+        let Some(c) = p.manifest.commands.get(j).filter(|c| !c.binding.disabled) else {
+            return Task::none();
+        };
+        let plugin = p.manifest.id.clone();
+        let title = format!("{} Search…", p.manifest.name);
+        let action_id = c.id.clone();
+        let mode = c.mode;
+        self.cancel();
+        self.menu = None;
+        self.practice = None;
+        self.preferences = None;
+        self.editors.clear();
+        self.session = Session::default();
+        self.discard_search();
+        let _ = self.dispatch(self.next_id);
+        if mode == Mode::Search {
+            let show = self.control(Control::Show);
+            self.session.enter(Scope {
+                plugin,
+                title,
+                command: Some(action_id),
+            });
+            return show.chain(self.query(String::new())).chain(self.focus());
+        }
+        let show = self.prepare_action(&plugin, &action_id);
+        self.invoke(
+            plugin,
+            Method::CommandExecute(Invocation {
+                action_id,
+                session_id: 1,
+                ..Invocation::default()
+            }),
+        );
+        if self.pending.is_none() && !self.window.visible {
+            return self.show_response();
+        }
+        show
+    }
+
+    fn prepare_action(&mut self, plugin: &str, action: &str) -> Task<Message> {
+        if matches!(plugin, "ruri.system" | "ruri.windows") {
+            #[cfg(windows)]
+            if !self.window.focused {
+                self.target = ruri_platform::Target::foreground();
+            }
+            if !self.window.visible {
+                return Task::none();
+            }
+            if needs_previous_focus(plugin, action) {
+                return self.control(Control::Hide);
+            }
+        }
+        self.control(Control::Show)
+    }
+
+    pub(super) fn show_response(&mut self) -> Task<Message> {
+        if self.window.visible {
+            return Task::none();
+        }
+        // A hotkey may have been pressed in another window before the reply arrived.
+        #[cfg(windows)]
+        let target = self.target;
+        let show = self.control(Control::Show);
+        #[cfg(windows)]
+        {
+            self.target = target;
+        }
+        show
+    }
+}

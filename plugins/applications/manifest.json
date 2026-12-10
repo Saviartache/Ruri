@@ -1,0 +1,29 @@
+{
+  "id": "ruri.applications",
+  "name": "Applications",
+  "description": "Launch applications from the Start menu and your own folders",
+  "version": "0.1.0",
+  "protocol_version": 1,
+  "entrypoint": { "windows": "ruri-applications.dll" },
+  "lifecycle": "persistent",
+  "global_search": true,
+  "aliases": ["app", "apps"],
+  "permissions": ["host.open_path", "host.reveal_path", "host.clipboard.write"],
+  "commands": [
+    { "id": "search", "title": "Search Applications", "mode": "search" },
+    { "id": "auto_quit", "title": "Manage Auto Quits", "description": "Review automatic closing rules", "mode": "action" },
+    { "id": "uninstall", "title": "Uninstall Applications", "description": "Open Installed apps in Windows Settings", "mode": "action" },
+    { "id": "refresh", "title": "Refresh Applications", "mode": "action" }
+  ],
+  "settings": [
+    { "id": "start_menu", "title": "User and shared Start menus", "kind": "toggle", "default": "true" },
+    { "id": "roots", "title": "Additional local folders for .exe and .lnk · one absolute path per line", "kind": "multiline" },
+    { "id": "exclusions", "title": "Disabled applications and folders · name with extension or *.suffix", "kind": "multiline" },
+    { "id": "aliases", "title": "Aliases · one per line, e.g. code = Visual Studio Code", "kind": "multiline" },
+    { "id": "hotkeys", "title": "Launch shortcuts · Ctrl+Alt+N = C:\\Tools\\Notes.exe", "kind": "multiline" },
+    { "id": "hotkey_action", "title": "Application shortcut action", "kind": { "select": ["Activate", "Toggle visibility", "Launch"] }, "default": "Activate" },
+    { "id": "auto_quit", "title": "Auto Quit · request window close after inactivity", "kind": "toggle", "default": "false" },
+    { "id": "minutes", "title": "Minutes of inactivity", "kind": { "select": ["5", "10", "15", "30", "60", "120"] }, "default": "15" },
+    { "id": "executables", "title": "Auto Quit only these apps · one full .exe path per line", "kind": "multiline" }
+  ]
+}

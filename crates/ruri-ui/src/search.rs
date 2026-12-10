@@ -2,6 +2,10 @@ use super::*;
 use ruri_core::session::Page;
 use ruri_protocol::{HostOperation, Outcome, Response, View};
 
+#[cfg(windows)]
+mod paste;
+#[cfg(windows)]
+pub(super) use paste::Paste;
 mod refresh;
 pub(super) use refresh::Refresh;
 
@@ -43,6 +47,9 @@ impl App {
                 if id == 0 || self.finish(&plugin, id) {
                     self.notice
                         .show(NeonStatus::Error, format!("{plugin} · {message}"));
+                    if id != 0 && matches!(plugin.as_str(), "ruri.system" | "ruri.windows") {
+                        return self.show_response();
+                    }
                 }
                 return Task::none();
             }
@@ -70,6 +77,9 @@ impl App {
             }
             Response::Failure { id, error } if self.finish(&plugin, id) => {
                 self.notice.show(NeonStatus::Error, error.message);
+                if matches!(plugin.as_str(), "ruri.system" | "ruri.windows") {
+                    return self.show_response();
+                }
             }
             Response::Success { id, result } if self.active(&plugin, id) => {
                 if id == self.session.search.generation {
@@ -109,14 +119,37 @@ impl App {
     fn outcome(&mut self, plugin: String, mut call: Invocation, result: Outcome) -> Task<Message> {
         let replace = matches!(result, Outcome::ReplaceView(_) | Outcome::UpdateView(_));
         let update = matches!(result, Outcome::UpdateView(_));
+        let native_action = matches!(plugin.as_str(), "ruri.windows" | "ruri.system");
         match result {
+            Outcome::RefreshSearch(text) => {
+                self.editors.clear();
+                self.session.pages.clear();
+                self.cancel();
+                self.notice.show(NeonStatus::Success, text);
+                return self.dispatch(self.next_id).chain(self.resize());
+            }
+            Outcome::Practice(lines) => {
+                self.practice = Some(practice::Practice::new(lines));
+                return self.resize();
+            }
+            Outcome::None if native_action => {
+                self.session.pages.clear();
+                self.editors.clear();
+                return self.control(Control::Hide);
+            }
             Outcome::None | Outcome::Ready { .. } => {}
-            Outcome::Notification(text) => self.notice.show(NeonStatus::Info, text),
+            Outcome::Notification(text) => {
+                self.notice.show(NeonStatus::Info, text);
+                if native_action {
+                    return self.show_response();
+                }
+            }
             Outcome::RequestConfirmation { message, action_id } => {
                 call.action_id = action_id;
                 self.confirmation = Some((message, plugin, Method::ActionExecute(call)));
+                return self.show_response();
             }
-            Outcome::HostOperation(op) => return host(op),
+            Outcome::HostOperation(op) => return self.host(op),
             Outcome::ReplaceView(view) | Outcome::UpdateView(view) | Outcome::PushView(view) => {
                 if update
                     && self
@@ -154,26 +187,38 @@ impl App {
                 self.preferences = None;
                 self.editors.push(fields::editors(&page));
                 self.session.pages.push(page);
+                if native_action && !self.window.visible {
+                    return self.show_response();
+                }
                 return self.resize();
             }
         }
         Task::none()
     }
-}
 
-fn host(op: HostOperation) -> Task<Message> {
-    let reveal = matches!(op, HostOperation::RevealPath(_));
-    match op {
-        HostOperation::Copy(text) => iced::clipboard::write(text),
-        HostOperation::OpenPath(path) | HostOperation::RevealPath(path) => Task::perform(
-            async move {
-                tokio::task::spawn_blocking(move || {
-                    ruri_platform::open_path(&path.into_path(), reveal)
-                })
-                .await
-                .unwrap_or_else(|_| Err("File operation interrupted".into()))
-            },
-            Message::OpenedPath,
-        ),
+    fn host(&mut self, op: HostOperation) -> Task<Message> {
+        let reveal = matches!(op, HostOperation::RevealPath(_));
+        match op {
+            HostOperation::Copy(text) => iced::clipboard::write(text),
+            HostOperation::Paste(text) => {
+                #[cfg(windows)]
+                if let Some(target) = self.target.filter(|t| t.handle().is_some()) {
+                    return Paste::start(target, self.next_id, text);
+                }
+                self.notice
+                    .show(NeonStatus::Info, "Copied · No previous window available");
+                iced::clipboard::write(text)
+            }
+            HostOperation::OpenPath(path) | HostOperation::RevealPath(path) => Task::perform(
+                async move {
+                    tokio::task::spawn_blocking(move || {
+                        ruri_platform::open_path(&path.into_path(), reveal)
+                    })
+                    .await
+                    .unwrap_or_else(|_| Err("File operation interrupted".into()))
+                },
+                Message::OpenedPath,
+            ),
+        }
     }
 }
