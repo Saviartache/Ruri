@@ -10,6 +10,7 @@ io = ["dep:tokio"]
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
+sys-locale = "0.3.2"
 tokio = { workspace = true, features = ["io-util"], optional = true }
 
 [dev-dependencies]

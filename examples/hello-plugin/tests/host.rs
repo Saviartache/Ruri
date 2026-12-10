@@ -133,6 +133,10 @@ async fn search_and_cancel(
     let hit = &page.results[page.selected];
     assert_eq!(hit.plugin, ID);
     assert_eq!(hit.item.title, "Привет, Мир!");
+    assert_eq!(
+        hit.item.actions[0].title,
+        ruri_plugin_sdk::tr("Write a message", "Написать сообщение")
+    );
     Invocation {
         session_id: 7,
         result_id: Some(hit.item.id.clone()),

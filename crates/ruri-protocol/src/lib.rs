@@ -1,6 +1,7 @@
 //! Ruri wire types.
 #[cfg(feature = "io")]
 mod frame;
+mod language;
 mod manifest;
 mod rpc;
 mod validate;
@@ -8,6 +9,7 @@ mod view;
 
 #[cfg(feature = "io")]
 pub use frame::*;
+pub use language::*;
 pub use manifest::*;
 pub use rpc::*;
 pub use view::*;

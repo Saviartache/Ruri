@@ -2,7 +2,7 @@ use super::pending::Pending;
 use super::process::Process;
 use super::{Call, Event, Fault, failed};
 use crate::Plugin;
-use ruri_protocol::Lifecycle;
+use ruri_protocol::{Lifecycle, tr};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -54,7 +54,10 @@ pub(super) async fn serve(
             }
             if Instant::now() < retry_at {
                 worker
-                    .fail(call.request.id, "Plugin restart throttled")
+                    .fail(
+                        call.request.id,
+                        tr("Plugin restart throttled", "Перезапуск плагина отложен"),
+                    )
                     .await;
                 continue;
             }
@@ -136,7 +139,7 @@ impl Worker {
                 _ = self.wake.notified() => {}
                 _ = sleep_until(at), if deadline.is_some() || idle => {
                     if deadline.is_some() {
-                        return Err("Plugin request timed out");
+                        return Err(tr("Plugin request timed out", "Плагин не ответил вовремя"));
                     }
                     return Ok(());
                 }
@@ -153,8 +156,8 @@ impl Worker {
                         };
                         timeout(Duration::from_secs(1), self.output.send(event))
                             .await
-                            .map_err(|_| "Host event queue full")?
-                            .map_err(|_| "Host disconnected")?;
+                            .map_err(|_| tr("Host event queue full", "Очередь событий Ruri заполнена"))?
+                            .map_err(|_| tr("Host disconnected", "Соединение с Ruri потеряно"))?;
                     }
                 }
             }

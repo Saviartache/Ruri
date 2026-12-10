@@ -44,7 +44,10 @@ impl Output {
     /// Wait for queue capacity instead of buffering unbounded output.
     pub async fn send(&self, results: Vec<SearchResult>) -> Result<(), RpcError> {
         if self.cancelled() || results.len() > 100 {
-            return Err(RpcError::new("cancelled or oversized batch"));
+            return Err(RpcError::new(tr(
+                "cancelled or oversized batch",
+                "Запрос отменён или в пакете слишком много результатов",
+            )));
         }
         self.sender
             .send(Response::Results(Batch {
@@ -54,7 +57,7 @@ impl Output {
                 results,
             }))
             .await
-            .map_err(|_| RpcError::new("host disconnected"))
+            .map_err(|_| disconnected())
     }
 
     /// Send a human-readable status without completing the request.
@@ -65,14 +68,18 @@ impl Output {
                 message,
             })
             .await
-            .map_err(|_| RpcError::new("host disconnected"))
+            .map_err(|_| disconnected())
     }
+}
+
+fn disconnected() -> RpcError {
+    RpcError::new(tr("host disconnected", "Соединение с Ruri прервано"))
 }
 
 /// Serve a single host over stdin/stdout with a current-thread Tokio executor.
 pub fn run(plugin: impl Plugin) -> std::io::Result<()> {
     let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_time()
+        .enable_all()
         .max_blocking_threads(8)
         .build()?;
     let result = runtime.block_on(server::serve(Arc::new(plugin)));

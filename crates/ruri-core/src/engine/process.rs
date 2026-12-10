@@ -1,6 +1,6 @@
 use super::Fault;
 use crate::Plugin;
-use ruri_protocol::{Method, Outcome, Request, Response, VERSION, read_frame, write_frame};
+use ruri_protocol::{Method, Outcome, Request, Response, VERSION, read_frame, tr, write_frame};
 use std::path::Path;
 use std::process::Stdio;
 use std::time::Duration;
@@ -20,7 +20,10 @@ pub(super) struct Process {
 fn executable_command(program: &Path) -> Result<Command, Fault> {
     let mut command = Command::new(program);
     // Keep an external plugin directory out of the host's startup DLL search path.
-    command.current_dir(program.parent().ok_or("Missing executable directory")?);
+    command.current_dir(program.parent().ok_or(tr(
+        "Missing executable directory",
+        "Не найдена папка исполняемого файла",
+    ))?);
     Ok(command)
 }
 
@@ -31,12 +34,15 @@ fn windows_command(path: &Path) -> Result<Command, Fault> {
         Some(ext) if ext.eq_ignore_ascii_case("dll") => {
             let host = std::env::current_exe()
                 .and_then(|exe| exe.canonicalize())
-                .map_err(|_| "Cannot locate plugin host")?;
+                .map_err(|_| tr("Cannot locate plugin host", "Не найден хост плагинов"))?;
             let mut command = executable_command(&host)?;
             command.arg("--plugin-host").arg(path);
             Ok(command)
         }
-        _ => Err("Windows plugins require a native executable or DLL"),
+        _ => Err(tr(
+            "Windows plugins require a native executable or DLL",
+            "Плагин Windows должен быть файлом EXE или DLL",
+        )),
     }
 }
 
@@ -46,7 +52,10 @@ fn launch(plugin: &Plugin) -> Result<Child, Fault> {
         || !path.symlink_metadata().is_ok_and(|m| m.is_file())
         || path.canonicalize().ok().as_ref() != Some(path)
     {
-        return Err("Plugin executable is unavailable or has moved");
+        return Err(tr(
+            "Plugin executable is unavailable or has moved",
+            "Файл плагина недоступен или перемещён",
+        ));
     }
     #[cfg(windows)]
     let mut command = windows_command(path)?;
@@ -57,7 +66,11 @@ fn launch(plugin: &Plugin) -> Result<Child, Fault> {
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
-        .env_clear();
+        .env_clear()
+        .env(
+            ruri_protocol::LANGUAGE_ENV,
+            ruri_protocol::language().code(),
+        );
     // Do not leak credentials from the environment of the launching terminal.
     for key in [
         "HOME",
@@ -81,7 +94,9 @@ fn launch(plugin: &Plugin) -> Result<Child, Fault> {
     }
     #[cfg(windows)]
     command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    command.spawn().map_err(|_| "Cannot start plugin")
+    command
+        .spawn()
+        .map_err(|_| tr("Cannot start plugin", "Не удалось запустить плагин"))
 }
 
 async fn read(stdout: ChildStdout, tx: mpsc::Sender<Result<Response, Fault>>) {
@@ -90,8 +105,8 @@ async fn read(stdout: ChildStdout, tx: mpsc::Sender<Result<Response, Fault>>) {
     loop {
         let frame = match read_frame::<_, Response>(&mut reader, &mut buffer).await {
             Ok(Some(value)) if value.validate().is_ok() => Ok(value),
-            Ok(None) => Err("Plugin disconnected"),
-            _ => Err("Invalid plugin response"),
+            Ok(None) => Err(tr("Plugin disconnected", "Плагин отключился")),
+            _ => Err(tr("Invalid plugin response", "Некорректный ответ плагина")),
         };
         let terminate = frame.is_err();
         if tx.send(frame).await.is_err() || terminate {
@@ -103,8 +118,14 @@ async fn read(stdout: ChildStdout, tx: mpsc::Sender<Result<Response, Fault>>) {
 impl Process {
     pub(super) fn spawn(plugin: &Plugin) -> Result<Self, Fault> {
         let mut child = launch(plugin)?;
-        let mut stdin = child.stdin.take().ok_or("Missing plugin stdin")?;
-        let stdout = child.stdout.take().ok_or("Missing plugin stdout")?;
+        let mut stdin = child
+            .stdin
+            .take()
+            .ok_or(tr("Missing plugin stdin", "Нет канала ввода плагина"))?;
+        let stdout = child
+            .stdout
+            .take()
+            .ok_or(tr("Missing plugin stdout", "Нет канала вывода плагина"))?;
         let (writer, mut requests) = mpsc::channel::<Request>(12);
         let (tx, reader) = mpsc::channel(4);
         let mut pipes = JoinSet::new();
@@ -112,7 +133,12 @@ impl Process {
         pipes.spawn(async move {
             while let Some(request) = requests.recv().await {
                 if write_frame(&mut stdin, &request).await.is_err() {
-                    let _ = tx.send(Err("Cannot write to plugin")).await;
+                    let _ = tx
+                        .send(Err(tr(
+                            "Cannot write to plugin",
+                            "Не удалось отправить запрос плагину",
+                        )))
+                        .await;
                     break;
                 }
             }
@@ -126,13 +152,19 @@ impl Process {
     }
 
     pub(super) fn send(&self, request: Request) -> Result<(), Fault> {
-        self.writer
-            .try_send(request)
-            .map_err(|_| "Plugin is not reading requests")
+        self.writer.try_send(request).map_err(|_| {
+            tr(
+                "Plugin is not reading requests",
+                "Плагин не принимает запросы",
+            )
+        })
     }
 
     pub(super) async fn receive(&mut self) -> Result<Response, Fault> {
-        self.reader.recv().await.ok_or("Plugin I/O failed")?
+        self.reader
+            .recv()
+            .await
+            .ok_or(tr("Plugin I/O failed", "Ошибка связи с плагином"))?
     }
 
     pub(super) async fn initialize(&mut self, plugin: &Plugin) -> Result<(), Fault> {
@@ -159,12 +191,19 @@ impl Process {
                         protocol_version: VERSION,
                     },
             })) => Ok(()),
-            Ok(Ok(Response::Failure { id: 0, .. })) => {
-                Err("Plugin initialization failed. Check settings and folder access")
-            }
+            Ok(Ok(Response::Failure { id: 0, .. })) => Err(tr(
+                "Plugin initialization failed. Check settings and folder access",
+                "Не удалось запустить плагин. Проверьте настройки и доступ к папкам",
+            )),
             Ok(Err(message)) => Err(message),
-            Ok(_) => Err("Incompatible plugin handshake"),
-            Err(_) => Err("Plugin initialization timed out"),
+            Ok(_) => Err(tr(
+                "Incompatible plugin handshake",
+                "Несовместимый протокол плагина",
+            )),
+            Err(_) => Err(tr(
+                "Plugin initialization timed out",
+                "Плагин не запустился вовремя",
+            )),
         }
     }
 

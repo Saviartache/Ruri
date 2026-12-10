@@ -1,7 +1,7 @@
 use super::process::Process;
 use super::{CONTROL, Call, Fault, Ticket};
 use crate::Plugin;
-use ruri_protocol::{Method, Outcome, Request, Response};
+use ruri_protocol::{Method, Outcome, Request, Response, tr};
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -50,7 +50,10 @@ impl Active {
     fn check(&mut self, response: &Response, plugin: &Plugin) -> Result<(), Fault> {
         self.frames += 1;
         if self.frames > 256 {
-            return Err("Plugin response count exceeded");
+            return Err(tr(
+                "Plugin response count exceeded",
+                "Слишком много ответов от плагина",
+            ));
         }
         match response {
             Response::Results(batch) => {
@@ -60,17 +63,29 @@ impl Active {
                     remaining,
                 } = &mut self.kind
                 else {
-                    return Err("Unsolicited search results");
+                    return Err(tr(
+                        "Unsolicited search results",
+                        "Результаты поиска без запроса",
+                    ));
                 };
                 if batch.session_id != *session || batch.query_id != *query {
-                    return Err("Mismatched search context");
+                    return Err(tr(
+                        "Mismatched search context",
+                        "Контекст поиска не совпадает",
+                    ));
                 }
-                *remaining = remaining
-                    .checked_sub(batch.results.len())
-                    .ok_or("Plugin search limit exceeded")?;
+                *remaining = remaining.checked_sub(batch.results.len()).ok_or(tr(
+                    "Plugin search limit exceeded",
+                    "Плагин превысил лимит результатов поиска",
+                ))?;
             }
             Response::Success { result, .. } => match result {
-                Outcome::Ready { .. } => return Err("Unexpected initialization response"),
+                Outcome::Ready { .. } => {
+                    return Err(tr(
+                        "Unexpected initialization response",
+                        "Неожиданный ответ при запуске плагина",
+                    ));
+                }
                 Outcome::HostOperation(operation)
                     if !matches!(self.kind, Kind::ExplicitAction)
                         || !plugin
@@ -78,11 +93,17 @@ impl Active {
                             .permissions
                             .contains(&operation.permission()) =>
                 {
-                    return Err("Unauthorized host operation");
+                    return Err(tr(
+                        "Unauthorized host operation",
+                        "У плагина нет разрешения на это действие",
+                    ));
                 }
                 Outcome::None | Outcome::Notification(_) => {}
                 _ if matches!(self.kind, Kind::Search { .. }) => {
-                    return Err("Invalid search completion");
+                    return Err(tr(
+                        "Invalid search completion",
+                        "Некорректное завершение поиска",
+                    ));
                 }
                 _ => {}
             },
@@ -138,7 +159,10 @@ impl Pending {
             // Cancellation acknowledgements and late batches are never forwarded.
             self.stale = self.stale.saturating_add(1);
             if self.stale > 128 {
-                return Err("Excessive unsolicited responses");
+                return Err(tr(
+                    "Excessive unsolicited responses",
+                    "Слишком много ответов без запроса",
+                ));
             }
             return Ok(false);
         };

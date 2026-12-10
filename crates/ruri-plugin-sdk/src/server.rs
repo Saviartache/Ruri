@@ -43,9 +43,17 @@ async fn dispatch(
             };
             timeout(duration, plugin.search(search, output))
                 .await
-                .unwrap_or_else(|_| Err(RpcError::new("search timed out")))
+                .unwrap_or_else(|_| {
+                    Err(RpcError::new(tr(
+                        "search timed out",
+                        "Время поиска истекло",
+                    )))
+                })
         }
-        Method::Search(_) => Err(RpcError::new("search limits exceeded")),
+        Method::Search(_) => Err(RpcError::new(tr(
+            "search limits exceeded",
+            "Превышены ограничения поиска",
+        ))),
         other => plugin.invoke(other).await,
     };
     cancelled.store(true, Ordering::Release);
@@ -62,7 +70,11 @@ async fn decode(
         Err(_) => {
             let error = RpcError {
                 code: -32601,
-                message: "unknown method or invalid request".into(),
+                message: tr(
+                    "unknown method or invalid request",
+                    "Неизвестный метод или неверный запрос",
+                )
+                .into(),
             };
             reply(tx, id, Err(error)).await?;
             Ok(None)
@@ -82,7 +94,9 @@ async fn listen(plugin: Arc<impl Plugin>, tx: mpsc::Sender<Response>) -> io::Res
             Some(job) = tasks.join_next(), if !tasks.is_empty() => {
                 match job {
                     Ok((id, result)) if jobs.remove(&id).is_some() => reply(&tx, id, result).await?,
-                    Err(error) if error.is_panic() => return Err(io::Error::other("handler failed")),
+                    Err(error) if error.is_panic() => {
+                        return Err(io::Error::other(tr("handler failed", "Ошибка обработчика")));
+                    }
                     _ => {}
                 }
                 continue;
@@ -106,8 +120,14 @@ async fn listen(plugin: Arc<impl Plugin>, tx: mpsc::Sender<Response>) -> io::Res
                     protocol_version: VERSION,
                 })
             }
-            Method::Initialize { .. } => Err(RpcError::new("invalid handshake")),
-            _ if !ready => Err(RpcError::new("initialization required")),
+            Method::Initialize { .. } => Err(RpcError::new(tr(
+                "invalid handshake",
+                "Не удалось согласовать параметры подключения",
+            ))),
+            _ if !ready => Err(RpcError::new(tr(
+                "initialization required",
+                "Сначала инициализируйте плагин",
+            ))),
             Method::Cancel { request_id } => {
                 cancel(&mut jobs, request_id);
                 Ok(Outcome::None)
@@ -116,7 +136,9 @@ async fn listen(plugin: Arc<impl Plugin>, tx: mpsc::Sender<Response>) -> io::Res
                 stop(&mut jobs, &mut tasks).await;
                 plugin.initialize(settings).await.map(|_| Outcome::None)
             }
-            _ if jobs.len() >= 4 || jobs.contains_key(&id) => Err(RpcError::new("busy")),
+            _ if jobs.len() >= 4 || jobs.contains_key(&id) => {
+                Err(RpcError::new(tr("busy", "Плагин занят")))
+            }
             _ => {
                 let flag = Arc::new(AtomicBool::new(false));
                 let job = tasks.spawn(dispatch(plugin.clone(), request, tx.clone(), flag.clone()));

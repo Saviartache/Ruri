@@ -1,6 +1,6 @@
 //! Search routing and bounded navigation state. No native widget handles.
 use crate::Plugin;
-use ruri_protocol::{Action, Batch, Icon, Mode, SearchResult, Settings, View};
+use ruri_protocol::{Action, Batch, Icon, Mode, SearchResult, Settings, View, tr};
 use std::collections::BTreeSet;
 
 /// Visible result cap across providers and host catalogue entries.
@@ -54,7 +54,11 @@ impl SearchPage {
         let active = || plugins.iter().filter(|p| p.enabled);
         if let Some(scope) = &self.scope {
             let Some(p) = active().find(|p| p.manifest.id == scope.plugin) else {
-                return Err("The selected plugin is unavailable. Go back to search.".into());
+                return Err(tr(
+                    "The selected plugin is unavailable. Go back to search.",
+                    "Выбранный плагин недоступен. Вернитесь к поиску.",
+                )
+                .into());
             };
             if scope.command.is_none() && command_palette(p) {
                 commands(&mut self.results, p, &query.to_lowercase(), usize::MAX);
@@ -90,7 +94,7 @@ impl SearchPage {
         });
         if let Some((p, c)) = bound.next() {
             if alias.is_some() || bound.next().is_some() {
-                return Err("Ambiguous command alias".into());
+                return Err(tr("Ambiguous command alias", "Псевдоним команды неоднозначен").into());
             }
             if c.mode == Mode::Search && !rest.is_empty() {
                 route.plugins.insert(p.manifest.id.clone());
@@ -101,7 +105,11 @@ impl SearchPage {
             }
         } else if let Some(p) = alias {
             if aliases.next().is_some() {
-                return Err("Ambiguous alias. Select a plugin by name.".into());
+                return Err(tr(
+                    "Ambiguous alias. Select a plugin by name.",
+                    "Псевдоним неоднозначен. Выберите плагин по имени.",
+                )
+                .into());
             }
             route.query = rest.trim_start().into();
             if !command_palette(p) {
@@ -204,7 +212,7 @@ fn plugin_row(hits: &mut Vec<Hit>, plugin: &Plugin, term: &str) {
                 subtitle: m.description.clone(),
                 icon: Icon::Plugin,
                 score: 1.0,
-                actions: vec![Action::new("", "Search")],
+                actions: vec![Action::new("", tr("Search", "Поиск"))],
                 metadata: None,
                 group: None,
             },
@@ -230,9 +238,9 @@ fn commands(hits: &mut Vec<Hit>, plugin: &Plugin, term: &str, limit: usize) {
 
 fn command_hit(plugin: &Plugin, c: &ruri_protocol::Command) -> Hit {
     let action = if c.mode == Mode::Search {
-        "Search"
+        tr("Search", "Поиск")
     } else {
-        "Run"
+        tr("Run", "Выполнить")
     };
     Hit {
         plugin: plugin.manifest.id.clone(),

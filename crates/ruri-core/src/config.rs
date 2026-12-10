@@ -1,6 +1,6 @@
 //! Bounded configuration files and plugin discovery before daemon startup.
 use crate::Plugin;
-use ruri_protocol::{Binding, Manifest, Permission, Settings};
+use ruri_protocol::{Binding, Manifest, Permission, Settings, language, tr};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
@@ -55,14 +55,20 @@ impl Default for Config {
 
 fn read(path: &Path, limit: usize) -> io::Result<Vec<u8>> {
     if !path.symlink_metadata()?.is_file() {
-        return Err(io::Error::other("expected regular file"));
+        return Err(io::Error::other(tr(
+            "expected regular file",
+            "нужен обычный файл",
+        )));
     }
     let mut buffer = Vec::new();
     File::open(path)?
         .take(limit as u64 + 1)
         .read_to_end(&mut buffer)?;
     if buffer.len() > limit {
-        return Err(io::Error::other("file too large"));
+        return Err(io::Error::other(tr(
+            "file too large",
+            "файл слишком большой",
+        )));
     }
     Ok(buffer)
 }
@@ -80,14 +86,21 @@ impl Config {
                 config.debounce_ms = config.debounce_ms.min(500);
                 Ok((config, None))
             }
-            Ok(_) => Err(io::Error::other("unsupported settings version")),
+            Ok(_) => Err(io::Error::other(tr(
+                "unsupported settings version",
+                "версия настроек не поддерживается",
+            ))),
             Err(_) => {
                 let stamp = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .unwrap_or_default()
                     .as_nanos();
                 fs::rename(path, path.with_extension(format!("invalid-{stamp}")))?;
-                Ok((Self::default(), Some("Damaged settings backed up".into())))
+                let warning = tr(
+                    "Damaged settings backed up",
+                    "Создана резервная копия повреждённых настроек",
+                );
+                Ok((Self::default(), Some(warning.into())))
             }
         }
     }
@@ -120,7 +133,10 @@ impl Config {
     pub fn save(&self, path: &Path) -> io::Result<()> {
         let data = serde_json::to_vec_pretty(self)?;
         if data.len() > CONFIG_LIMIT {
-            return Err(io::Error::other("settings too large"));
+            return Err(io::Error::other(tr(
+                "settings too large",
+                "слишком большой файл настроек",
+            )));
         }
         fs::create_dir_all(path.parent().ok_or(io::ErrorKind::InvalidInput)?)?;
         let tmp = path.with_extension(format!("{}.tmp", std::process::id()));
@@ -150,10 +166,12 @@ impl Config {
         bundled: bool,
         library: Option<&std::ffi::OsStr>,
     ) -> Result<Plugin, String> {
-        let mut manifest: Manifest =
-            serde_json::from_slice(bytes).map_err(|_| "Invalid manifest JSON")?;
+        let mut manifest: Manifest = serde_json::from_slice(bytes)
+            .map_err(|_| tr("Invalid manifest JSON", "Ошибка JSON в манифесте плагина"))?;
         let file = manifest.validate()?;
-        let base = dir.canonicalize().map_err(|_| "Missing plugin folder")?;
+        let base = dir
+            .canonicalize()
+            .map_err(|_| tr("Missing plugin folder", "Папка плагина не найдена"))?;
         let executable = base.join(file);
         let valid_entry = match library {
             Some(name) => name == file && file.ends_with(".dll"),
@@ -163,7 +181,11 @@ impl Config {
             || !executable.symlink_metadata().is_ok_and(|m| m.is_file())
             || executable.canonicalize().ok().as_ref() != Some(&executable)
         {
-            return Err(format!("Missing or unsafe executable for {}", manifest.id));
+            let error = tr(
+                "Missing or unsafe executable for",
+                "Отсутствует или небезопасен файл плагина",
+            );
+            return Err(format!("{error} {}", manifest.id));
         }
         #[cfg(unix)]
         {
@@ -173,7 +195,7 @@ impl Config {
                     .metadata()
                     .is_ok_and(|m| m.permissions().mode() & 0o111 != 0)
             {
-                return Err("Plugin is not executable".into());
+                return Err(tr("Plugin is not executable", "Нет прав на запуск плагина").into());
             }
         }
         let bundled_files = bundled && manifest.id == "ruri.files";
@@ -219,7 +241,7 @@ impl Config {
         Ok(Plugin {
             enabled: pref.map_or(bundled, |p| p.enabled),
             global: pref.map_or(bundled && manifest.global_search, |p| p.global),
-            manifest,
+            manifest: manifest.localized(language()),
             executable,
             settings,
         })
@@ -247,7 +269,8 @@ fn collect_plugins(
     let mut plugins = BTreeMap::new();
     let mut add = |result: Result<Plugin, String>| match result {
         Ok(p) if plugins.contains_key(&p.manifest.id) => {
-            warnings.push(format!("Duplicate plugin {}", p.manifest.id));
+            let error = tr("Duplicate plugin", "Дубликат плагина");
+            warnings.push(format!("{error} {}", p.manifest.id));
         }
         Ok(p) => {
             plugins.insert(p.manifest.id.clone(), p);
@@ -262,23 +285,41 @@ fn collect_plugins(
             let mut entries: Vec<_> = entries.take(65).collect();
             entries.sort_by_key(|e| e.as_ref().ok().map(|d| d.file_name()));
             if entries.len() > 64 {
-                add(Err("Too many plugin directories".into()));
+                add(Err(tr(
+                    "Too many plugin directories",
+                    "Слишком много папок с плагинами",
+                )
+                .into()));
             } else {
                 for entry in entries {
                     match entry {
                         Ok(dir) if dir.file_type().is_ok_and(|t| t.is_dir()) => {
                             let path = dir.path();
                             add(read(&path.join("manifest.json"), MANIFEST_LIMIT)
-                                .map_err(|_| "Unreadable plugin manifest".to_string())
+                                .map_err(|_| {
+                                    tr(
+                                        "Unreadable plugin manifest",
+                                        "Не удалось прочитать манифест плагина",
+                                    )
+                                    .to_string()
+                                })
                                 .and_then(|bytes| config.resolve(&path, &bytes, false, None)));
                         }
-                        Err(_) => add(Err("Cannot inspect plugin directory".into())),
+                        Err(_) => add(Err(tr(
+                            "Cannot inspect plugin directory",
+                            "Не удалось проверить папку плагина",
+                        )
+                        .into())),
                         _ => {}
                     }
                 }
             }
         }
-        Err(e) if e.kind() != io::ErrorKind::NotFound => add(Err("Cannot read plugins".into())),
+        Err(e) if e.kind() != io::ErrorKind::NotFound => add(Err(tr(
+            "Cannot read plugins",
+            "Не удалось прочитать список плагинов",
+        )
+        .into())),
         _ => {}
     }
     (plugins.into_values().collect(), warnings)

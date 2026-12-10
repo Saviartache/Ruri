@@ -1,4 +1,4 @@
-use crate::{Field, Kind, VERSION};
+use crate::{Field, Kind, VERSION, tr};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 
@@ -76,6 +76,10 @@ pub struct Manifest {
     pub commands: Vec<Command>,
     #[serde(default)]
     pub settings: Vec<Field>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub ru: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub en: BTreeMap<String, String>,
 }
 
 fn identifier(s: &str) -> bool {
@@ -98,7 +102,11 @@ impl Manifest {
         if self.protocol_version != VERSION
             || !(self.architectures.is_empty() || self.architectures.iter().any(|a| a == ARCH))
         {
-            return Err("unsupported protocol or architecture".into());
+            return Err(tr(
+                "unsupported protocol or architecture",
+                "протокол или архитектура не поддерживается",
+            )
+            .into());
         }
         if !identifier(&self.id)
             || self.name.trim().is_empty()
@@ -117,11 +125,11 @@ impl Manifest {
                 .any(|f| f.kind == Kind::Password || !f.valid())
             || !self.entrypoint.values().all(|v| identifier(v))
         {
-            return Err("invalid plugin manifest".into());
+            return Err(tr("invalid plugin manifest", "некорректный манифест плагина").into());
         }
         self.entrypoint
             .get(OS)
             .map(String::as_str)
-            .ok_or_else(|| "unsupported operating system".into())
+            .ok_or_else(|| tr("unsupported operating system", "ОС не поддерживается").into())
     }
 }

@@ -11,6 +11,8 @@ fn app(ids: &[&str]) -> App {
             manifest: Manifest {
                 id: id.into(),
                 name: id.into(),
+                ru: Default::default(),
+                en: Default::default(),
                 description: String::new(),
                 version: "1".into(),
                 protocol_version: VERSION,

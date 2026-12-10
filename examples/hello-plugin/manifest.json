@@ -2,6 +2,13 @@
   "id": "example.hello",
   "name": "Hello",
   "description": "Compose greetings and browse the Ruri SDK gallery",
+  "ru": {
+    "Hello": "Привет",
+    "Compose greetings and browse the Ruri SDK gallery": "Создавайте приветствия и знакомьтесь с возможностями Ruri SDK",
+    "Greet someone": "Поприветствовать",
+    "Hello gallery": "Галерея приветствий",
+    "Greeting · leave blank for the system language": "Приветствие · оставьте пустым для выбора языка системы"
+  },
   "version": "0.1.0",
   "protocol_version": 1,
   "entrypoint": {
@@ -17,6 +24,6 @@
     { "id": "gallery", "title": "Hello gallery", "mode": "action" }
   ],
   "settings": [
-    { "id": "greeting", "title": "Greeting", "kind": "text", "default": "Hello", "required": true }
+    { "id": "greeting", "title": "Greeting · leave blank for the system language", "kind": "text" }
   ]
 }

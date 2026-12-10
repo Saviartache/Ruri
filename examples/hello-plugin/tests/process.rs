@@ -12,11 +12,12 @@ struct Client {
 }
 
 impl Client {
-    async fn start() -> Self {
+    async fn start(language: Language) -> Self {
         let manifest: Manifest = serde_json::from_str(include_str!("../manifest.json")).unwrap();
         let executable = std::path::Path::new(env!("CARGO_BIN_EXE_hello-plugin"));
         assert!(executable.ends_with(manifest.validate().unwrap()));
         let mut child = Command::new(executable)
+            .env(LANGUAGE_ENV, language.code())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .kill_on_drop(true)
@@ -29,7 +30,11 @@ impl Client {
         };
         let init = Method::Initialize {
             protocol_version: VERSION,
-            settings: Settings::new(),
+            settings: manifest
+                .settings
+                .into_iter()
+                .map(|f| (f.id, f.default))
+                .collect(),
         };
         assert!(matches!(
             client.call(0, init).await,
@@ -67,6 +72,16 @@ impl Client {
         }
     }
 
+    async fn greeting(&mut self, id: u64, query: &str) -> SearchResult {
+        self.send(id, search(query, 1)).await;
+        let Response::Results(mut batch) = self.next().await else {
+            panic!("missing greeting");
+        };
+        assert_eq!(batch.request_id, id);
+        assert!(matches!(self.next().await, Response::Success { id: reply, .. } if reply == id));
+        batch.results.pop().unwrap()
+    }
+
     async fn stop(mut self) {
         assert!(matches!(
             self.call(99, Method::Shutdown).await,
@@ -94,7 +109,7 @@ fn search(query: &str, limit: usize) -> Method {
 
 #[tokio::test]
 async fn cancellation_update_and_unknown_method_do_not_break_the_stream() {
-    let mut client = Client::start().await;
+    let mut client = Client::start(language()).await;
     client.send(1, search("slow", 20)).await;
     assert!(matches!(client.next().await, Response::Progress { .. }));
     assert!(matches!(client.next().await, Response::Results(_)));
@@ -147,8 +162,41 @@ fn invoke(action: &str) -> Invocation {
 }
 
 #[tokio::test]
+async fn worker_localizes_results_and_sdk_errors_without_changing_user_text() {
+    for (locale, title, action, error) in [
+        (
+            Language::En,
+            "Hello, World!",
+            "Write a message",
+            "search limits exceeded",
+        ),
+        (
+            Language::Ru,
+            "Привет, мир!",
+            "Написать сообщение",
+            "Превышены ограничения поиска",
+        ),
+    ] {
+        let mut client = Client::start(locale).await;
+        let item = client.greeting(1, "").await;
+        assert_eq!(item.title, title);
+        assert_eq!(item.actions[0].title, action);
+        assert_eq!(item.actions[0].id, "compose");
+        client.send(2, search("", 101)).await;
+        let Response::Failure { id: 2, error: sdk } = client.next().await else {
+            panic!("missing SDK error");
+        };
+        assert_eq!(sdk.message, error);
+        let settings = Settings::from([("greeting".into(), "Hello".into())]);
+        client.call(3, Method::ConfigUpdate { settings }).await;
+        assert_eq!(client.greeting(4, "Мир").await.title, "Hello, Мир!");
+        client.stop().await;
+    }
+}
+
+#[tokio::test]
 async fn stream_obeys_the_total_limit_and_completes_once() {
-    let mut client = Client::start().await;
+    let mut client = Client::start(language()).await;
     client.send(1, search("slow", 2)).await;
     assert!(matches!(
         client.next().await,
@@ -174,7 +222,7 @@ async fn stream_obeys_the_total_limit_and_completes_once() {
 
 #[tokio::test]
 async fn gallery_drives_form_preview_table_and_next_page() {
-    let mut client = Client::start().await;
+    let mut client = Client::start(language()).await;
     let gallery = client
         .call(1, Method::CommandExecute(invoke("gallery")))
         .await;

@@ -5,7 +5,7 @@ mod process;
 mod worker;
 
 use crate::Plugin;
-use ruri_protocol::{Method, Request, Response};
+use ruri_protocol::{Method, Request, Response, tr};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
@@ -68,28 +68,34 @@ impl Mailbox {
         self.active.retain(|_, flag| flag.strong_count() > 0);
         let id = request.id;
         if id == 0 || id >= CONTROL || self.active.contains_key(&id) {
-            return Err("Invalid or duplicate request ID");
+            return Err(tr(
+                "Invalid or duplicate request ID",
+                "Неверный или повторный идентификатор запроса",
+            ));
         }
         if matches!(
             request.method,
             Method::Initialize { .. } | Method::Cancel { .. } | Method::Shutdown
         ) {
-            return Err("Reserved lifecycle method");
+            return Err(tr(
+                "Reserved lifecycle method",
+                "Служебный метод недоступен",
+            ));
         }
         if self.active.len() >= MAX_ACTIVE {
-            return Err("Plugin is busy");
+            return Err(tr("Plugin is busy", "Плагин занят"));
         }
         let ticket = Ticket {
             _permit: slots
                 .clone()
                 .try_acquire_owned()
-                .map_err(|_| "Engine busy")?,
+                .map_err(|_| tr("Engine busy", "Обработчик запросов занят"))?,
             cancelled: Arc::new(AtomicBool::new(false)),
         };
         let flag = Arc::downgrade(&ticket.cancelled);
         self.input
             .try_send(Call { request, ticket })
-            .map_err(|_| "Plugin unavailable")?;
+            .map_err(|_| tr("Plugin unavailable", "Плагин недоступен"))?;
         self.active.insert(id, flag);
         Ok(())
     }
@@ -181,7 +187,10 @@ pub async fn run(
                 let result = group
                     .actors
                     .get_mut(&plugin)
-                    .ok_or("Plugin is unavailable or disabled")
+                    .ok_or(tr(
+                        "Plugin is unavailable or disabled",
+                        "Плагин недоступен или отключён",
+                    ))
                     .and_then(|actor| actor.submit(request, &group.slots));
                 if let Err(message) = result {
                     failed(&output, &plugin, id, message).await;

@@ -53,6 +53,11 @@ fn provider() {
                 success(id, Outcome::Ready { protocol_version });
             }
             Method::Search(query) => match query.query.as_str() {
+                "language" => {
+                    let code = std::env::var(ruri_protocol::LANGUAGE_ENV).unwrap();
+                    assert_eq!(code, ruri_protocol::language().code());
+                    success(id, Outcome::Notification(code));
+                }
                 "crash" => std::process::exit(19),
                 "invalid" => println!("{{"),
                 "oversize" => println!("{}", "x".repeat(ruri_protocol::MAX_FRAME + 1)),
@@ -133,6 +138,17 @@ async fn exercise() {
     let (tx, input) = mpsc::channel(8);
     let (output, mut rx) = mpsc::channel(8);
     let engine = tokio::spawn(run(vec![plugin("good")], input, output));
+    tx.send(call("good", 6, "language")).await.unwrap();
+    assert!(matches!(
+        rx.recv().await,
+        Some(Event::Message {
+            response: Response::Success {
+                id: 6,
+                result: Outcome::Notification(code)
+            },
+            ..
+        }) if code == ruri_protocol::language().code()
+    ));
     tx.send(call("good", 1, "slow")).await.unwrap();
     assert!(matches!(
         rx.recv().await,

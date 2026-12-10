@@ -6,6 +6,8 @@ fn plugin(id: &str) -> Plugin {
         manifest: Manifest {
             id: id.into(),
             name: id.into(),
+            ru: Default::default(),
+            en: Default::default(),
             description: String::new(),
             version: "1".into(),
             protocol_version: ruri_protocol::VERSION,

@@ -1,4 +1,5 @@
 use super::{Config, File, MANIFEST_LIMIT, Path, Plugin, Read, collect_plugins, io};
+use ruri_protocol::tr;
 use std::io::{BufReader, Seek, SeekFrom};
 
 fn word(data: &[u8], offset: usize) -> u16 {
@@ -68,10 +69,16 @@ fn resolve_library(
     file: &File,
     bundled: &[&[u8]],
 ) -> Result<(bool, Plugin), String> {
-    let name = path.file_name().ok_or("Missing plugin filename")?;
-    let dir = path.parent().ok_or("Missing plugin directory")?;
-    let bytes = manifest(BufReader::new(file))
-        .map_err(|_| format!("Invalid plugin DLL: {}", name.to_string_lossy()))?;
+    let name = path
+        .file_name()
+        .ok_or(tr("Missing plugin filename", "Нет имени файла плагина"))?;
+    let dir = path
+        .parent()
+        .ok_or(tr("Missing plugin directory", "Нет папки плагина"))?;
+    let bytes = manifest(BufReader::new(file)).map_err(|_| {
+        let error = tr("Invalid plugin DLL", "Некорректная DLL плагина");
+        format!("{error}: {}", name.to_string_lossy())
+    })?;
     let trusted = bundled.contains(&bytes.as_slice());
     let plugin = config.resolve(dir, &bytes, trusted, Some(name))?;
     Ok((trusted, plugin))
@@ -87,7 +94,7 @@ impl Config {
     ) -> Result<(), String> {
         let (_, plugin) = resolve_library(self, path, file, bundled)?;
         if !plugin.enabled {
-            return Err("Plugin is disabled".into());
+            return Err(tr("Plugin is disabled", "Плагин отключён").into());
         }
         Ok(())
     }
@@ -103,7 +110,11 @@ fn libraries(
     }
     let mut entries = dir.read_dir()?.take(65).collect::<io::Result<Vec<_>>>()?;
     if entries.len() > 64 {
-        return Ok(vec![Err("Too many entries in plugins folder".into())]);
+        let error = tr(
+            "Too many entries in plugins folder",
+            "В папке плагинов слишком много файлов",
+        );
+        return Ok(vec![Err(error.into())]);
     }
     entries.sort_by_key(|e| e.file_name());
     let mut results = Vec::new();
@@ -116,11 +127,15 @@ fn libraries(
             continue;
         }
         if !entry.file_type().is_ok_and(|kind| kind.is_file()) {
-            results.push(Err("Expected a regular plugin DLL".into()));
+            results.push(Err(tr(
+                "Expected a regular plugin DLL",
+                "DLL плагина должна быть обычным файлом",
+            )
+            .into()));
             continue;
         }
         let result = File::open(&path)
-            .map_err(|_| "Cannot open plugin DLL".to_string())
+            .map_err(|_| tr("Cannot open plugin DLL", "Не удалось открыть DLL плагина").to_string())
             .and_then(|file| resolve_library(config, &path, &file, bundled));
         results.push(result);
     }
@@ -146,7 +161,11 @@ pub fn discover_windows(
     let installed = match libraries(config, dir, bundled) {
         Ok(items) => items,
         Err(e) if e.kind() == io::ErrorKind::NotFound => Vec::new(),
-        Err(_) => vec![Err("Cannot inspect DLL directory".into())],
+        Err(_) => vec![Err(tr(
+            "Cannot inspect DLL directory",
+            "Не удалось проверить папку с DLL",
+        )
+        .into())],
     };
     collect_plugins(config, installed, user)
 }
