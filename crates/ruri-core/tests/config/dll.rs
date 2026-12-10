@@ -1,0 +1,108 @@
+use super::{Config, MANIFEST_LIMIT, discover_windows, manifest};
+use serde_json::json;
+use std::fs;
+use std::io::Cursor;
+
+const SECTION: usize = 64 + 24 + 240;
+
+fn image(bytes: &[u8]) -> Vec<u8> {
+    let mut data = vec![0; 512];
+    data[..2].copy_from_slice(b"MZ");
+    data[60] = 64;
+    data[64..68].copy_from_slice(b"PE\0\0");
+    let machine: u16 = if cfg!(target_arch = "aarch64") {
+        0xaa64
+    } else {
+        0x8664
+    };
+    data[68..70].copy_from_slice(&machine.to_le_bytes());
+    data[70] = 1;
+    data[84] = 240;
+    data[87] = 0x20;
+    data[88..90].copy_from_slice(&0x20bu16.to_le_bytes());
+    let section = &mut data[SECTION..];
+    section[..5].copy_from_slice(b".ruri");
+    let len = (bytes.len() as u32).to_le_bytes();
+    section[8..12].copy_from_slice(&len);
+    section[16..20].copy_from_slice(&len);
+    section[20..24].copy_from_slice(&512u32.to_le_bytes());
+    data.extend_from_slice(bytes);
+    data
+}
+
+#[test]
+fn reads_only_a_single_valid_bounded_manifest_section() {
+    let good = image(b"{}");
+    assert_eq!(manifest(Cursor::new(&good)).unwrap(), b"{}");
+    for len in 0..good.len() {
+        assert!(manifest(Cursor::new(&good[..len])).is_err());
+    }
+    for (offset, value) in [
+        (0, 0),
+        (64, 0),
+        (68, 0),
+        (70, 97),
+        (84, 0),
+        (87, 0),
+        (88, 0),
+        (SECTION, 0),
+        (SECTION + 16, 1),
+        (SECTION + 21, 0),
+    ] {
+        let mut bad = good.clone();
+        bad[offset] = value;
+        assert!(manifest(Cursor::new(bad)).is_err(), "offset {offset}");
+    }
+    let mut duplicate = good.clone();
+    duplicate[70] = 2;
+    duplicate.copy_within(SECTION..SECTION + 40, SECTION + 40);
+    assert!(manifest(Cursor::new(duplicate)).is_err());
+    assert!(manifest(Cursor::new(image(&vec![0; MANIFEST_LIMIT + 1]))).is_err());
+}
+
+fn descriptor(id: &str, file: &str) -> Vec<u8> {
+    serde_json::to_vec(&json!({
+        "id": id, "name": id, "description": "", "version": "1",
+        "entrypoint": {(std::env::consts::OS): file},
+        "protocol_version": 1, "lifecycle": "on_demand", "global_search": true
+    }))
+    .unwrap()
+}
+
+#[test]
+fn reads_dll_metadata_without_execution_and_limits_trust_to_the_bundle() {
+    let dir = std::env::temp_dir().join(format!("ruri-dll-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let trusted = descriptor("stock", "stock.dll");
+    let others = [
+        ("stock.dll", trusted.clone()),
+        ("a.dll", descriptor("stock", "a.dll")),
+        ("other.dll", descriptor("other", "other.dll")),
+        ("mismatch.dll", descriptor("redirect", "other.dll")),
+        ("copy.dll", trusted.clone()),
+    ];
+    for (file, bytes) in others {
+        fs::write(dir.join(file), image(&bytes)).unwrap();
+    }
+    let user = dir.join("absent");
+    let mut config = Config::default();
+    let (mut found, errors) = discover_windows(&config, &dir, &[&trusted], &user);
+    assert_eq!(errors.len(), 3);
+    assert_eq!(found.len(), 2);
+    assert_eq!(found[0].manifest.id, "other");
+    assert!(!found[0].enabled && !found[0].global);
+    assert!(found[1].executable.ends_with("stock.dll"));
+    assert!(found[1].enabled && found[1].global);
+    let authorize = |config: &Config, plugin: &super::Plugin| {
+        let path = &plugin.executable;
+        config.authorize_library(path, &fs::File::open(path).unwrap(), &[&trusted])
+    };
+    assert!(authorize(&config, &found[0]).is_err());
+    assert!(authorize(&config, &found[1]).is_ok());
+    found[0].enabled = true;
+    found[1].enabled = false;
+    config.remember(&found);
+    assert!(authorize(&config, &found[0]).is_ok());
+    assert!(authorize(&config, &found[1]).is_err());
+    fs::remove_dir_all(dir).unwrap();
+}

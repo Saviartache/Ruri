@@ -54,12 +54,20 @@ jobs:
           tar -czf "$RUNNER_TEMP/${{ matrix.package }}" README.md docs \
             -C "$GITHUB_WORKSPACE/plugins/files" manifest.json \
             -C "$GITHUB_WORKSPACE/target/release" ruri ruri-files
-      - name: Package Windows executables
+      - name: Package Windows DLL and verify the worker protocol
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           ./target/release/ruri.exe --version
-          Compress-Archive -Path target/release/ruri.exe, target/release/ruri-files.exe, plugins/files/manifest.json, README.md, docs -DestinationPath "$env:RUNNER_TEMP/${{ matrix.package }}"
+          $stage = Join-Path $env:RUNNER_TEMP "Ruri build"
+          New-Item -ItemType Directory "$stage/plugins" | Out-Null
+          Copy-Item target/release/ruri.exe $stage
+          Copy-Item target/release/ruri_files.dll "$stage/plugins/ruri-files.dll"
+          $archive = "$env:RUNNER_TEMP/${{ matrix.package }}"
+          Compress-Archive -Path "$stage/*" -DestinationPath $archive
+          $bundle = Join-Path $env:RUNNER_TEMP "Тест Ruri"
+          Expand-Archive $archive $bundle
+          ./tests/windows/bundle.ps1 $bundle
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: ${{ runner.temp }}/${{ matrix.package }}

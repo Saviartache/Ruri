@@ -7,6 +7,11 @@ use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
+#[cfg(any(windows, test))]
+mod dll;
+#[cfg(windows)]
+pub use dll::discover_windows;
+
 const CONFIG_LIMIT: usize = 1024 * 1024;
 const MANIFEST_LIMIT: usize = 64 * 1024;
 
@@ -130,24 +135,35 @@ impl Config {
         result
     }
 
-    fn resolve(&self, dir: &Path, bytes: &[u8], bundled: bool) -> Result<Plugin, String> {
+    fn resolve(
+        &self,
+        dir: &Path,
+        bytes: &[u8],
+        bundled: bool,
+        library: Option<&std::ffi::OsStr>,
+    ) -> Result<Plugin, String> {
         let manifest: Manifest =
             serde_json::from_slice(bytes).map_err(|_| "Invalid manifest JSON")?;
         let file = manifest.validate()?;
         let base = dir.canonicalize().map_err(|_| "Missing plugin folder")?;
         let executable = base.join(file);
-        if !executable.symlink_metadata().is_ok_and(|m| m.is_file())
+        let valid_entry = match library {
+            Some(name) => name == file && file.ends_with(".dll"),
+            None => !cfg!(windows) || file.ends_with(".exe"),
+        };
+        if !valid_entry
+            || !executable.symlink_metadata().is_ok_and(|m| m.is_file())
             || executable.canonicalize().ok().as_ref() != Some(&executable)
-            || (cfg!(windows) && !file.ends_with(".exe"))
         {
             return Err(format!("Missing or unsafe executable for {}", manifest.id));
         }
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            if !executable
-                .metadata()
-                .is_ok_and(|m| m.permissions().mode() & 0o111 != 0)
+            if library.is_none()
+                && !executable
+                    .metadata()
+                    .is_ok_and(|m| m.permissions().mode() & 0o111 != 0)
             {
                 return Err("Plugin is not executable".into());
             }
@@ -178,6 +194,17 @@ pub fn discover(
     bundled: &[(&Path, &[u8])],
     user: &Path,
 ) -> (Vec<Plugin>, Vec<String>) {
+    let installed = bundled
+        .iter()
+        .map(|(dir, bytes)| config.resolve(dir, bytes, true, None));
+    collect_plugins(config, installed, user)
+}
+
+fn collect_plugins(
+    config: &Config,
+    installed: impl IntoIterator<Item = Result<Plugin, String>>,
+    user: &Path,
+) -> (Vec<Plugin>, Vec<String>) {
     let mut warnings = Vec::new();
     let mut plugins = BTreeMap::new();
     let mut add = |result: Result<Plugin, String>| match result {
@@ -189,8 +216,8 @@ pub fn discover(
         }
         Err(e) => warnings.push(e),
     };
-    for (base, bytes) in bundled {
-        add(config.resolve(base, bytes, true));
+    for plugin in installed {
+        add(plugin);
     }
     match user.read_dir() {
         Ok(entries) => {
@@ -205,7 +232,7 @@ pub fn discover(
                             let path = dir.path();
                             add(read(&path.join("manifest.json"), MANIFEST_LIMIT)
                                 .map_err(|_| "Unreadable plugin manifest".to_string())
-                                .and_then(|bytes| config.resolve(&path, &bytes, false)));
+                                .and_then(|bytes| config.resolve(&path, &bytes, false, None)));
                         }
                         Err(_) => add(Err("Cannot inspect plugin directory".into())),
                         _ => {}

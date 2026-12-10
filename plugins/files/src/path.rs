@@ -24,13 +24,11 @@ pub(crate) fn encode(path: &Path) -> Vec<u8> {
 #[cfg(windows)]
 pub(crate) fn decode(bytes: Vec<u8>) -> rusqlite::Result<PathBuf> {
     use std::os::windows::ffi::OsStringExt;
-    if !bytes.len().is_multiple_of(2) {
+    let (pairs, remainder) = bytes.as_chunks::<2>();
+    if !remainder.is_empty() {
         return Err(rusqlite::Error::InvalidQuery);
     }
-    let wide: Vec<_> = bytes
-        .chunks_exact(2)
-        .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
-        .collect();
+    let wide: Vec<_> = pairs.iter().copied().map(u16::from_le_bytes).collect();
     Ok(std::ffi::OsString::from_wide(&wide).into())
 }
 

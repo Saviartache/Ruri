@@ -1,6 +1,7 @@
 use super::Fault;
 use crate::Plugin;
 use ruri_protocol::{Method, Outcome, Request, Response, VERSION, read_frame, write_frame};
+use std::path::Path;
 use std::process::Stdio;
 use std::time::Duration;
 use tokio::io::BufReader;
@@ -16,6 +17,29 @@ pub(super) struct Process {
     pipes: JoinSet<()>,
 }
 
+fn executable_command(program: &Path) -> Result<Command, Fault> {
+    let mut command = Command::new(program);
+    // Keep an external plugin directory out of the host's startup DLL search path.
+    command.current_dir(program.parent().ok_or("Missing executable directory")?);
+    Ok(command)
+}
+
+#[cfg(any(windows, test))]
+fn windows_command(path: &Path) -> Result<Command, Fault> {
+    match path.extension() {
+        Some(ext) if ext.eq_ignore_ascii_case("exe") => executable_command(path),
+        Some(ext) if ext.eq_ignore_ascii_case("dll") => {
+            let host = std::env::current_exe()
+                .and_then(|exe| exe.canonicalize())
+                .map_err(|_| "Cannot locate plugin host")?;
+            let mut command = executable_command(&host)?;
+            command.arg("--plugin-host").arg(path);
+            Ok(command)
+        }
+        _ => Err("Windows plugins require a native executable or DLL"),
+    }
+}
+
 fn launch(plugin: &Plugin) -> Result<Child, Fault> {
     let path = &plugin.executable;
     if !path.is_absolute()
@@ -25,15 +49,10 @@ fn launch(plugin: &Plugin) -> Result<Child, Fault> {
         return Err("Plugin executable is unavailable or has moved");
     }
     #[cfg(windows)]
-    if !path
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
-    {
-        return Err("Windows plugins require a native executable");
-    }
-    let mut command = Command::new(path);
+    let mut command = windows_command(path)?;
+    #[cfg(not(windows))]
+    let mut command = executable_command(path)?;
     command
-        .current_dir(path.parent().ok_or("Missing plugin directory")?)
         .kill_on_drop(true)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -164,5 +183,41 @@ impl Process {
             eprintln!("Failed to reap plugin process");
         }
         self.pipes.shutdown().await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::ffi::OsStr;
+
+    #[test]
+    fn dll_path_is_one_native_argument_to_the_current_host() {
+        let host = std::env::current_exe().unwrap().canonicalize().unwrap();
+        let library = std::env::temp_dir()
+            .join("Мои плагины & data")
+            .join("test.DLL");
+        let command = windows_command(&library).unwrap();
+        let command = command.as_std();
+        assert_eq!(command.get_program(), host.as_os_str());
+        assert_eq!(command.get_current_dir(), host.parent());
+        assert!(
+            command
+                .get_args()
+                .eq([OsStr::new("--plugin-host"), library.as_os_str()])
+        );
+    }
+
+    #[test]
+    fn standalone_plugins_keep_their_own_directory_and_reject_script_hosts() {
+        let plugin = std::env::temp_dir().join("example.exe");
+        let command = windows_command(&plugin).unwrap();
+        let command = command.as_std();
+        assert_eq!(command.get_program(), plugin.as_os_str());
+        assert_eq!(command.get_current_dir(), plugin.parent());
+        assert_eq!(command.get_args().len(), 0);
+        for extension in ["", "bat", "cmd", "dll.ps1"] {
+            assert!(windows_command(&plugin.with_extension(extension)).is_err());
+        }
     }
 }

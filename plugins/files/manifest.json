@@ -5,7 +5,7 @@
   "version": "0.1.0",
   "protocol_version": 1,
   "entrypoint": {
-    "windows": "ruri-files.exe",
+    "windows": "ruri-files.dll",
     "macos": "ruri-files",
     "linux": "ruri-files"
   },

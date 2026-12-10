@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::sync::mpsc;
 
-/// Register one implementation per executable. Keep blocking work off the reader runtime.
+/// Register one implementation per worker. Keep blocking work off the reader runtime.
 pub trait Plugin: Send + Sync + 'static {
     /// Also called on configuration changes, after previous jobs have been cancelled.
     fn initialize(&self, settings: Settings) -> impl Future<Output = Result<(), RpcError>> + Send;
@@ -78,4 +78,36 @@ pub fn run(plugin: impl Plugin) -> std::io::Result<()> {
     let result = runtime.block_on(server::serve(Arc::new(plugin)));
     runtime.shutdown_timeout(std::time::Duration::from_secs(1));
     result
+}
+
+/// Publish a single Windows plugin in a `cdylib`.
+///
+/// Call `ruri_plugin_sdk::export_plugin!(run, "../manifest.json");` once at module
+/// scope, where `run` is a function returning `std::io::Result<()>`. The manifest
+/// path is relative to that source file. Non-Windows builds use the normal binary.
+/// The host reads the PE section before starting the dedicated DLL worker.
+#[macro_export]
+macro_rules! export_plugin {
+    ($run:path, $manifest:literal $(,)?) => {
+        /// Raw UTF-8 manifest, without a length header or terminating NUL.
+        #[cfg(windows)]
+        #[used]
+        // SAFETY: Each plugin reserves this symbol and read-only section exactly once.
+        #[unsafe(no_mangle)]
+        #[unsafe(link_section = ".ruri")]
+        pub static RURI_MANIFEST_V1: [u8; include_bytes!($manifest).len()] =
+            *include_bytes!($manifest);
+
+        /// Serve one worker connection. Return 0 on success, 1 on error, 2 on panic.
+        #[cfg(windows)]
+        // SAFETY: This is the unique v1 entry point and uses only the C ABI.
+        #[unsafe(no_mangle)]
+        pub extern "C" fn ruri_plugin_main_v1() -> i32 {
+            match ::std::panic::catch_unwind($run) {
+                Ok(Ok(())) => 0,
+                Ok(Err(_)) => 1,
+                Err(_) => 2,
+            }
+        }
+    };
 }
