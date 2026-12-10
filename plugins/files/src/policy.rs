@@ -1,44 +1,67 @@
 use std::path::{Path, PathBuf};
 
+mod sources;
+
 pub(crate) struct Policy {
     pub roots: Vec<PathBuf>,
-    rules: Vec<String>,
+    pub rules: Vec<String>,
+    pub applications: bool,
     project: PathBuf,
 }
 
 impl Policy {
     pub fn new(roots: &str, exclusions: &str, project: &Path) -> Result<Self, &'static str> {
-        let mut paths = Vec::new();
+        let rules: Vec<_> = lines(exclusions).map(str::to_lowercase).collect();
+        if rules.len() > 256 {
+            return Err("Use up to 256 exclusion rules");
+        }
+        let mut policy = Self {
+            roots: Vec::new(),
+            rules,
+            applications: false,
+            project: project.to_owned(),
+        };
         for line in lines(roots) {
             let path = Path::new(line);
             if !path.is_absolute() || path.is_symlink() || !path.is_dir() {
                 return Err("Choose an existing absolute directory without a symbolic link");
             }
             let path = path.canonicalize().map_err(|_| "Cannot access directory")?;
-            if !paths.iter().any(|root: &PathBuf| path.starts_with(root)) {
-                paths.retain(|root| !root.starts_with(&path));
-                paths.push(path);
+            if !policy.valid_root(&path) {
+                return Err("Choose a folder outside system and excluded directories");
             }
-            if paths.len() > 64 {
+            policy.insert(path);
+            if policy.roots.len() > 64 {
                 return Err("Choose up to 64 root directories");
             }
         }
-        let rules: Vec<_> = lines(exclusions).map(str::to_lowercase).collect();
-        if rules.len() > 256 {
-            return Err("Use up to 256 exclusion rules");
-        }
-        let policy = Self {
-            roots: paths,
-            rules,
-            project: project.to_owned(),
-        };
-        for root in &policy.roots {
-            if !policy.included(root) || root.ancestors().skip(1).any(|p| !policy.accept(p, false))
-            {
-                return Err("Choose a folder outside system and excluded directories");
-            }
-        }
         Ok(policy)
+    }
+
+    fn valid_root(&self, path: &Path) -> bool {
+        self.included(path) && path.ancestors().skip(1).all(|p| self.accept(p, false))
+    }
+
+    fn insert(&mut self, path: PathBuf) {
+        if !self.roots.iter().any(|root| path.starts_with(root)) {
+            self.roots.retain(|root| !root.starts_with(&path));
+            self.roots.push(path);
+        }
+    }
+
+    pub fn cache_key(&self) -> String {
+        // Native path bytes distinguish non-Unicode names that display identically.
+        let mut key = String::from("v2:");
+        for root in &self.roots {
+            use std::fmt::Write;
+            for byte in root.as_os_str().as_encoded_bytes() {
+                write!(key, "{byte:02x}").expect("writing to a String");
+            }
+            key.push('/');
+        }
+        key.push(':');
+        key.push_str(&self.rules.join("\n"));
+        key
     }
 
     pub fn included(&self, path: &Path) -> bool {
@@ -74,11 +97,7 @@ impl Policy {
         if name == "windows" && path.parent().is_some_and(|p| p.parent().is_none()) {
             return false;
         }
-        !apply_rules
-            || !self.rules.iter().any(|rule| match rule.strip_prefix('*') {
-                Some(suffix) => name.ends_with(suffix),
-                None => name == *rule,
-            })
+        !apply_rules || !excluded(&name, &self.rules)
     }
 
     // Events can point below excluded directories or a newly substituted symlink.
@@ -96,6 +115,13 @@ impl Policy {
             .take_while(|part| part.starts_with(root))
             .all(|part| self.included(part) && !part.is_symlink())
     }
+}
+
+pub(crate) fn excluded(name: &str, rules: &[String]) -> bool {
+    rules.iter().any(|rule| match rule.strip_prefix('*') {
+        Some(suffix) => name.ends_with(suffix),
+        None => name == *rule,
+    })
 }
 
 fn lines(text: &str) -> impl Iterator<Item = &str> {

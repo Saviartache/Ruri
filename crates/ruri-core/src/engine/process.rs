@@ -64,6 +64,7 @@ fn launch(plugin: &Plugin) -> Result<Child, Fault> {
         "USERPROFILE",
         "APPDATA",
         "LOCALAPPDATA",
+        "ProgramData",
         "SystemRoot",
         "XDG_DATA_HOME",
         "XDG_CONFIG_HOME",

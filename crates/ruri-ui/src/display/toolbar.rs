@@ -57,7 +57,7 @@ impl App {
             let prompt = if search.scope.is_some() {
                 "Search…"
             } else {
-                "Search files, plugins and commands…"
+                "Search apps, files and commands…"
             };
             let input = TextInput::new(prompt, &search.query)
                 .id("query")

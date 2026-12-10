@@ -1,3 +1,4 @@
+use crate::applications::{self, Applications};
 use crate::index::Index;
 use crate::policy::Policy;
 use notify::{Config, Event, RecommendedWatcher, RecursiveMode, Watcher};
@@ -8,6 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
+use tokio::sync::watch;
 
 type Wake = Option<PathBuf>;
 
@@ -39,7 +41,14 @@ impl Signals {
     }
 }
 
+#[derive(Default)]
+pub(crate) struct Snapshot {
+    pub apps: Applications,
+    pub ready: bool,
+}
+
 pub(crate) struct Worker {
+    pub updates: watch::Receiver<Snapshot>,
     tx: SyncSender<Wake>,
     signals: Arc<Signals>,
     thread: Option<JoinHandle<()>>,
@@ -48,19 +57,26 @@ pub(crate) struct Worker {
 impl Worker {
     pub fn start(db: Index, policy: Arc<Policy>) -> std::io::Result<Self> {
         let (tx, rx) = sync_channel(1024);
+        let (publish, updates) = watch::channel(Snapshot::default());
         let signals = Arc::<Signals>::default();
         let flags = signals.clone();
         let sender = tx.clone();
         let thread = thread::Builder::new()
             .name("files-index".into())
             .spawn(move || {
-                let watcher = watch(policy.clone(), sender, flags.clone());
+                let apps = if policy.applications {
+                    applications::roots()
+                } else {
+                    Vec::new()
+                };
+                let watcher = watch(policy.clone(), sender, flags.clone(), &apps);
                 if watcher.is_err() {
                     flags.watching_failed.store(true, Ordering::Relaxed);
                 }
-                run(db, &policy, rx, &flags);
+                run(db, &policy, rx, &flags, &apps, publish);
             })?;
         Ok(Self {
+            updates,
             tx,
             signals,
             thread: Some(thread),
@@ -112,6 +128,7 @@ fn watch(
     policy: Arc<Policy>,
     sender: SyncSender<Wake>,
     flags: Arc<Signals>,
+    apps: &[PathBuf],
 ) -> notify::Result<RecommendedWatcher> {
     let rules = policy.clone();
     let status = flags.clone();
@@ -120,6 +137,16 @@ fn watch(
             Ok(event) if event.kind.is_access() => return,
             Ok(event) if !event.need_rescan() && !event.paths.is_empty() => {
                 for path in event.paths {
+                    #[cfg(target_os = "macos")]
+                    if rules.applications
+                        && !rules.roots.iter().any(|r| path.starts_with(r))
+                        && path.ancestors().skip(1).any(|p| {
+                            p.extension()
+                                .is_some_and(|ext| ext.eq_ignore_ascii_case("app"))
+                        })
+                    {
+                        continue;
+                    }
                     if rules.included(&path) && sender.try_send(Some(path)).is_err() {
                         flags.lost_events(&sender);
                         break;
@@ -133,6 +160,19 @@ fn watch(
     };
     let config = Config::default().with_follow_symlinks(false);
     let mut watcher = RecommendedWatcher::new(callback, config)?;
+    for root in apps {
+        if policy.roots.iter().any(|r| root.starts_with(r)) {
+            continue;
+        }
+        let mode = if cfg!(target_os = "linux") {
+            RecursiveMode::NonRecursive
+        } else {
+            RecursiveMode::Recursive
+        };
+        if watcher.watch(root, mode).is_err() {
+            status.watching_failed.store(true, Ordering::Relaxed);
+        }
+    }
     for root in &policy.roots {
         if status.stop.load(Ordering::Acquire) {
             break;
@@ -144,8 +184,23 @@ fn watch(
     Ok(watcher)
 }
 
-fn run(mut db: Index, policy: &Policy, rx: Receiver<Wake>, flags: &Signals) {
+fn run(
+    mut db: Index,
+    policy: &Policy,
+    rx: Receiver<Wake>,
+    flags: &Signals,
+    apps: &[PathBuf],
+    publish: watch::Sender<Snapshot>,
+) {
+    let update_apps = || {
+        let catalogue = Applications::discover(&policy.rules);
+        publish.send_modify(|s| s.apps = catalogue);
+    };
+    if policy.applications {
+        update_apps();
+    }
     report(flags, db.reconcile(policy, &flags.cancel_scan), true);
+    publish.send_modify(|s| s.ready = true);
     while !flags.stop.load(Ordering::Acquire) {
         let Ok(first) = rx.recv() else { break };
         if flags.stop.load(Ordering::Acquire) {
@@ -161,6 +216,14 @@ fn run(mut db: Index, policy: &Policy, rx: Receiver<Wake>, flags: &Signals) {
                 }
                 _ => break,
             }
+        }
+        if policy.applications
+            && (flags.rescan.load(Ordering::Acquire)
+                || flags.recovery.load(Ordering::Acquire)
+                || paths.iter().any(|p| apps.iter().any(|r| p.starts_with(r))))
+        {
+            update_apps();
+            paths.retain(|p| policy.roots.iter().any(|r| p.starts_with(r)));
         }
         apply(&mut db, policy, flags, paths);
     }

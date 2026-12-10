@@ -1,7 +1,7 @@
 {
   "id": "ruri.files",
   "name": "Files",
-  "description": "Search local files and folders by name, extension or path",
+  "description": "Launch applications and search your files and folders",
   "version": "0.1.0",
   "protocol_version": 1,
   "entrypoint": {
@@ -19,7 +19,12 @@
     { "id": "cancel_scan", "title": "Stop File Scan", "description": "Keep the current index and continue watching changes", "mode": "action" }
   ],
   "settings": [
-    { "id": "roots", "title": "Folders to index · one absolute path per line", "kind": "multiline", "default": "" },
-    { "id": "exclusions", "title": "Exclude names or suffixes · one per line, e.g. *.zip", "kind": "multiline", "default": "" }
+    { "id": "applications", "title": "Applications", "kind": "toggle", "default": "true" },
+    { "id": "desktop", "title": "Desktop", "kind": "toggle", "default": "true" },
+    { "id": "documents", "title": "Documents", "kind": "toggle", "default": "true" },
+    { "id": "downloads", "title": "Downloads", "kind": "toggle", "default": "true" },
+    { "id": "media", "title": "Pictures, music and videos", "kind": "toggle", "default": "false" },
+    { "id": "roots", "title": "Additional folders · one absolute path per line", "kind": "multiline", "default": "" },
+    { "id": "exclusions", "title": "Exclude names or suffixes · one per line, e.g. *.zip", "kind": "multiline", "default": "node_modules\n.venv\n__pycache__\n.cache\n.svn\n.hg" }
   ]
 }

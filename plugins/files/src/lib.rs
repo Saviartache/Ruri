@@ -1,5 +1,6 @@
 //! The file index runs in a dedicated plugin worker on every platform.
 
+mod applications;
 mod index;
 mod path;
 mod plugin;

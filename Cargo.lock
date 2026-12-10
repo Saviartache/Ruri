@@ -2817,10 +2817,12 @@ dependencies = [
 name = "ruri-files"
 version = "0.1.0"
 dependencies = [
+ "dirs",
  "notify",
  "ruri-plugin-sdk",
  "ruri-storage",
  "rusqlite",
+ "serde_json",
  "tokio",
  "walkdir 3.1.0",
 ]

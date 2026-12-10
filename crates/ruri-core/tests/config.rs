@@ -87,6 +87,52 @@ fn third_party_consent_is_bound_to_path_version_and_permissions() {
 }
 
 #[test]
+fn bundled_files_starts_automatically_and_respects_existing_custom_roots() {
+    let root = Fixture::new("files-defaults");
+    let dir = root.install("bundled");
+    let mut files: Value =
+        serde_json::from_slice(include_bytes!("../../../plugins/files/manifest.json")).unwrap();
+    files["entrypoint"][std::env::consts::OS] = json!("lookup.exe");
+    let bytes = serde_json::to_vec(&files).unwrap();
+    let load = |config: &Config| {
+        let (mut plugins, warnings) = discover(config, &[(&dir, &bytes)], &root.0.join("absent"));
+        assert!(warnings.is_empty());
+        plugins.pop().unwrap()
+    };
+    let mut config = Config::default();
+    let mut files = load(&config);
+    assert!(files.enabled && files.global);
+    let sources = ["applications", "desktop", "documents", "downloads"];
+    for key in sources {
+        assert_eq!(files.settings[key], "true");
+    }
+    files
+        .settings
+        .retain(|key, _| key == "roots" || key == "exclusions");
+    config.remember(&[files.clone()]);
+    assert_eq!(load(&config).settings["desktop"], "true");
+    files.settings.insert("roots".into(), "/custom".into());
+    files.settings.insert("exclusions".into(), "*.bak".into());
+    config.remember(&[files]);
+    let mut migrated = load(&config);
+    for key in sources {
+        assert_eq!(migrated.settings[key], "false");
+    }
+    assert_eq!(migrated.settings["roots"], "/custom");
+    assert_eq!(migrated.settings["exclusions"], "*.bak");
+    migrated.settings.insert("desktop".into(), "true".into());
+    migrated.enabled = false;
+    config.remember(&[migrated]);
+    assert_eq!(load(&config).settings["desktop"], "true");
+    let updated = root.install("updated");
+    let (found, warnings) = discover(&config, &[(&updated, &bytes)], &root.0.join("absent"));
+    assert!(warnings.is_empty());
+    assert!(!found[0].enabled);
+    assert_eq!(found[0].settings["roots"], "/custom");
+    assert_eq!(found[0].settings["downloads"], "false");
+}
+
+#[test]
 fn bundled_identity_wins_over_duplicates_and_invalid_entries_are_isolated() {
     let root = Fixture::new("discover");
     let bundled = root.install("bundled");

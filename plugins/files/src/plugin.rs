@@ -1,6 +1,6 @@
 use crate::index::Index;
 use crate::policy::Policy;
-use crate::query::{self, Hit};
+use crate::query::Hit;
 use crate::worker::Worker;
 use ruri_plugin_sdk::{
     Action, HostOperation, Icon, Invocation, Method, NativePath, Outcome, Output, Plugin, RpcError,
@@ -10,6 +10,8 @@ use std::fs;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::UNIX_EPOCH;
+
+mod search;
 
 struct State {
     reader: Index,
@@ -25,9 +27,7 @@ impl State {
         let project = ruri_storage::root()
             .and_then(fs::canonicalize)
             .map_err(|_| RpcError::new("Cannot access Ruri storage in Documents"))?;
-        let roots = settings.get("roots").map_or("", String::as_str);
-        let rules = settings.get("exclusions").map_or("", String::as_str);
-        let policy = Arc::new(Policy::new(roots, rules, &project).map_err(RpcError::new)?);
+        let policy = Arc::new(Policy::from_settings(&settings, &project).map_err(RpcError::new)?);
         let cache = project.join("files");
         fs::create_dir_all(&cache)
             .map_err(|_| RpcError::new("Cannot create the index directory"))?;
@@ -39,8 +39,7 @@ impl State {
             return Err(RpcError::new("Invalid index file"));
         }
         let db = Index::open(&path).map_err(index_error)?;
-        db.configure(&format!("{}:{roots}{rules}", roots.len()))
-            .map_err(index_error)?;
+        db.configure(&policy.cache_key()).map_err(index_error)?;
         let reader = Index::reader(&path).map_err(index_error)?;
         let worker = Worker::start(db, policy.clone())
             .map_err(|_| RpcError::new("Could not start the indexer"))?;
@@ -54,25 +53,41 @@ impl State {
     fn action(&self, call: Invocation) -> Result<Outcome, RpcError> {
         let id = call
             .result_id
-            .and_then(|id| id.parse().ok())
             .ok_or_else(|| RpcError::new("Missing file ID"))?;
+        if id.starts_with("app:") {
+            let snapshot = self.worker.updates.borrow();
+            let path = snapshot
+                .apps
+                .resolve(&id)
+                .ok_or_else(|| RpcError::new("This application is no longer available"))?;
+            return open(path, &call.action_id);
+        }
+        let id = id.parse().map_err(|_| RpcError::new("Invalid file ID"))?;
         let path = self.reader.resolve(id).map_err(index_error)?;
         if !self.policy.allows(&path) || !path.exists() {
             return Err(RpcError::new("This file is no longer available"));
         }
-        let op = match call.action_id.as_str() {
-            "open" => HostOperation::OpenPath(NativePath::from_path(&path)),
-            "reveal" => HostOperation::RevealPath(NativePath::from_path(&path)),
-            "copy" => HostOperation::Copy(
-                path.to_str()
-                    .ok_or_else(|| RpcError::new("Path cannot be represented as text"))?
-                    .to_owned(),
-            ),
-            "properties" => return properties(&path),
-            _ => return Err(RpcError::new("Unknown file action")),
-        };
-        Ok(Outcome::HostOperation(op))
+        match call.action_id.as_str() {
+            "copy" => {
+                let text = path
+                    .into_os_string()
+                    .into_string()
+                    .map_err(|_| RpcError::new("Path cannot be represented as text"))?;
+                Ok(Outcome::HostOperation(HostOperation::Copy(text)))
+            }
+            "properties" => properties(&path),
+            action => open(&path, action),
+        }
     }
+}
+
+fn open(path: &Path, action: &str) -> Result<Outcome, RpcError> {
+    let op = match action {
+        "open" => HostOperation::OpenPath(NativePath::from_path(path)),
+        "reveal" => HostOperation::RevealPath(NativePath::from_path(path)),
+        _ => return Err(RpcError::new("Unknown file action")),
+    };
+    Ok(Outcome::HostOperation(op))
 }
 
 fn properties(path: &Path) -> Result<Outcome, RpcError> {
@@ -159,27 +174,15 @@ impl Plugin for Files {
     }
 
     async fn search(&self, search: Search, output: Output) -> Result<Outcome, RpcError> {
-        let cancel = output.clone();
-        let (hits, warning) = self
-            .blocking(move |slot| {
-                let state = slot.as_mut().ok_or_else(|| RpcError::new("Not ready"))?;
-                if cancel.cancelled() || state.policy.roots.is_empty() {
-                    return Ok((Vec::new(), None));
-                }
-                let db = &mut state.reader.connection;
-                db.progress_handler(1_000, Some(move || cancel.cancelled()))
-                    .map_err(index_error)?;
-                let hits = query::search(db, &search.query, search.limit);
-                db.progress_handler(0, None::<fn() -> bool>)
-                    .map_err(index_error)?;
-                Ok((hits.map_err(index_error)?, state.worker.warning()))
-            })
-            .await?;
-        let mut results = hits.into_iter().map(SearchResult::from).peekable();
+        let hits = self.lookup(search, &output).await?;
+        let files = hits.files.into_iter().map(SearchResult::from);
+        let mut results = hits.apps.into_iter().chain(files).peekable();
         while results.peek().is_some() && !output.cancelled() {
             output.send(results.by_ref().take(16).collect()).await?;
         }
-        Ok(warning.map_or(Outcome::None, |s| Outcome::Notification(s.into())))
+        Ok(hits
+            .warning
+            .map_or(Outcome::None, |s| Outcome::Notification(s.into())))
     }
 
     async fn invoke(&self, method: Method) -> Result<Outcome, RpcError> {
@@ -188,8 +191,8 @@ impl Plugin for Files {
             match method {
                 Method::ActionExecute(call) => state.action(call),
                 Method::CommandExecute(call) if call.action_id == "reindex" => {
-                    if state.policy.roots.is_empty() {
-                        return Err(RpcError::new("Add folders in Files settings first"));
+                    if state.policy.roots.is_empty() && !state.policy.applications {
+                        return Err(RpcError::new("Enable a search source in Files settings"));
                     }
                     state.worker.rebuild();
                     Ok(Outcome::Notification("File scan queued".into()))

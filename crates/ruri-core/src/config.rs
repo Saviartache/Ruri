@@ -168,15 +168,33 @@ impl Config {
                 return Err("Plugin is not executable".into());
             }
         }
+        let bundled_files = bundled && manifest.id == "ruri.files";
         let pref = self.plugins.get(&manifest.id).filter(|p| {
-            p.executable == executable
+            // Moving a trusted bundle must not re-enable disabled sources or drop exclusions.
+            (p.executable == executable
+                || (bundled_files && p.executable.file_name() == executable.file_name()))
                 && p.version == manifest.version
                 && p.permissions == manifest.permissions
         });
         let mut settings = Settings::new();
+        // Existing custom-only Files installations must not gain additional search sources.
+        let custom_files = bundled_files
+            && pref
+                .and_then(|p| p.settings.get("roots"))
+                .is_some_and(|roots| !roots.trim().is_empty());
         for field in &manifest.settings {
             let saved = pref.and_then(|p| p.settings.get(&field.id));
-            settings.insert(field.id.clone(), saved.unwrap_or(&field.default).clone());
+            let default = if custom_files
+                && matches!(
+                    field.id.as_str(),
+                    "applications" | "desktop" | "documents" | "downloads"
+                ) {
+                "false"
+            } else {
+                &field.default
+            };
+            let value = saved.map_or(default, String::as_str);
+            settings.insert(field.id.clone(), value.to_owned());
         }
         Ok(Plugin {
             enabled: pref.map_or(bundled, |p| p.enabled),

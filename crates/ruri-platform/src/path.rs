@@ -14,10 +14,50 @@ pub fn open_path(path: &Path, reveal: bool) -> Result<(), String> {
     let target = target
         .canonicalize()
         .map_err(|_| "The item is missing or inaccessible")?;
-    if !local(&target) || !(target.is_dir() || target.is_file()) {
+    if !local(&target) {
+        return Err("Expected an absolute local path".into());
+    }
+    let metadata = target
+        .metadata()
+        .map_err(|_| "The item is missing or inaccessible")?;
+    if !(metadata.is_file() || metadata.is_dir()) {
         return Err("Unsupported file type".into());
     }
+    #[cfg(target_os = "linux")]
+    if let Some(mut command) = desktop_launcher(&target, reveal, metadata.is_file()) {
+        return match command.status() {
+            Ok(status) if status.success() => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                Err("Install gio to launch desktop applications".into())
+            }
+            _ => Err("Could not launch this application".into()),
+        };
+    }
     open::that(target).map_err(|_| "The system could not open this item".into())
+}
+
+#[cfg(any(target_os = "linux", all(test, unix)))]
+fn desktop_launcher(target: &Path, reveal: bool, is_file: bool) -> Option<std::process::Command> {
+    use std::process::{Command, Stdio};
+
+    if reveal
+        || !is_file
+        || !target.extension()?.eq_ignore_ascii_case("desktop")
+        || !matches!(
+            target.parent()?.to_str()?,
+            "/usr/share/applications" | "/usr/local/share/applications"
+        )
+    {
+        return None;
+    }
+    let mut command = Command::new("/usr/bin/gio");
+    command
+        .arg("launch")
+        .arg(target)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    Some(command)
 }
 
 #[cfg(unix)]
@@ -40,6 +80,27 @@ fn local(path: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn launches_only_system_desktop_entries_as_a_single_path_argument() {
+        for dir in ["/usr/share/applications", "/usr/local/share/applications"] {
+            let path = Path::new(dir).join("A & B.desktop");
+            let command = desktop_launcher(&path, false, true).unwrap();
+            assert_eq!(command.get_program(), "/usr/bin/gio");
+            assert!(command.get_args().eq(["launch".as_ref(), path.as_os_str()]));
+            assert!(desktop_launcher(&path, true, true).is_none());
+            assert!(desktop_launcher(&path, false, false).is_none());
+        }
+        for path in [
+            "/tmp/unsafe.desktop",
+            "/usr/share/applications/subdir/unsafe.desktop",
+            "/usr/share/applications/../unsafe.desktop",
+            "/usr/share/applications/example.desktop.txt",
+        ] {
+            assert!(desktop_launcher(Path::new(path), false, true).is_none());
+        }
+    }
 
     #[test]
     fn rejects_urls_and_shell_fragments_before_dispatch() {

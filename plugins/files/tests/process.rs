@@ -51,18 +51,22 @@ impl Session {
         }
     }
 
+    async fn search(&mut self, query: &str) -> Vec<SearchResult> {
+        self.call(Method::Search(Search {
+            session_id: 1,
+            query_id: self.request + 1,
+            query: query.into(),
+            context: None,
+            limit: 10,
+            timeout_ms: 2_000,
+        }))
+        .await
+        .1
+    }
+
     async fn await_count(&mut self, query: &str, count: usize) -> Vec<SearchResult> {
         loop {
-            let (_, results) = self
-                .call(Method::Search(Search {
-                    session_id: 1,
-                    query_id: self.request + 1,
-                    query: query.into(),
-                    context: None,
-                    limit: 10,
-                    timeout_ms: 2_000,
-                }))
-                .await;
+            let results = self.search(query).await;
             if results.len() == count {
                 return results;
             }
@@ -90,6 +94,15 @@ async fn scenario() {
         .unwrap();
     fs::write(project.join("settings.json"), "{}").unwrap();
     fs::write(root.join("seed"), "").unwrap();
+    for dir in ["Desktop", "Downloads", "Pictures", "Other"] {
+        fs::create_dir(home.0.join(dir)).unwrap();
+        fs::write(home.0.join(dir).join("scope-check.txt"), "").unwrap();
+    }
+    fs::create_dir(root.join("node_modules")).unwrap();
+    fs::write(root.join("node_modules/scope-check.txt"), "").unwrap();
+    fs::write(home.0.join("scope-check.txt"), "").unwrap();
+    #[cfg(target_os = "macos")]
+    fs::create_dir_all(home.0.join("Applications/Utilities")).unwrap();
     let mut child = Command::new(env!("CARGO_BIN_EXE_ruri-files"))
         .env("HOME", &home.0)
         .env("XDG_CONFIG_HOME", home.0.join("config"))
@@ -104,18 +117,22 @@ async fn scenario() {
         child,
         request: 0,
     };
-    let settings = Settings::from([("roots".into(), root.to_str().unwrap().into())]);
     let (ready, _) = session
         .call(Method::Initialize {
             protocol_version: VERSION,
-            settings,
+            settings: Settings::new(),
         })
         .await;
     assert!(matches!(ready, Outcome::Ready { .. }));
     assert!(project.join("files/index-v1.sqlite").is_file());
     assert!(!home.0.join("cache/ruri").exists());
     assert!(!home.0.join("Library/Caches/ruri").exists());
-    session.await_count("seed", 1).await;
+    let first = session.search("seed type:file").await;
+    assert!(first.iter().any(|hit| hit.title == "seed"));
+    let standard = session.await_count("scope-check", 2).await;
+    for dir in ["Desktop", "Downloads"] {
+        assert!(standard.iter().any(|hit| hit.subtitle.contains(dir)));
+    }
     session.await_count("settings.json", 0).await;
     session.await_count("index-v1.sqlite", 0).await;
     let file = root.join("Отчёт.pdf");
@@ -134,6 +151,8 @@ async fn scenario() {
     assert_eq!(raw.into_path(), file);
     fs::remove_file(file).unwrap();
     session.await_count("чёт ext:pdf", 0).await;
+    #[cfg(target_os = "macos")]
+    check_applications(&mut session, &home).await;
     session
         .call(Method::CommandExecute(Invocation {
             action_id: "reindex".into(),
@@ -142,10 +161,45 @@ async fn scenario() {
         .await;
     session
         .call(Method::ConfigUpdate {
-            settings: Settings::new(),
+            settings: Settings::from([
+                ("desktop".into(), "false".into()),
+                ("documents".into(), "false".into()),
+                ("downloads".into(), "false".into()),
+                ("applications".into(), "false".into()),
+                ("media".into(), "true".into()),
+                (
+                    "roots".into(),
+                    home.0.join("Other").to_str().unwrap().into(),
+                ),
+            ]),
         })
         .await;
     session.await_count("seed", 0).await;
+    let selected = session.await_count("scope-check", 2).await;
+    for dir in ["Pictures", "Other"] {
+        assert!(selected.iter().any(|hit| hit.subtitle.contains(dir)));
+    }
     session.call(Method::Shutdown).await;
     assert!(session.child.wait().await.unwrap().success());
+}
+
+#[cfg(target_os = "macos")]
+async fn check_applications(session: &mut Session, home: &Workspace) {
+    let app = home.0.join("Applications/Utilities/Ruri Test Editor.app");
+    fs::create_dir(&app).unwrap();
+    let hits = session.await_count("Ruri Test Editor", 1).await;
+    assert_eq!(hits[0].title, "Ruri Test Editor");
+    let (result, _) = session
+        .call(Method::ActionExecute(Invocation {
+            action_id: "open".into(),
+            result_id: Some(hits[0].id.clone()),
+            ..Invocation::default()
+        }))
+        .await;
+    let Outcome::HostOperation(HostOperation::OpenPath(raw)) = result else {
+        panic!("Expected an application launch request");
+    };
+    assert_eq!(raw.into_path(), app);
+    fs::remove_dir(app).unwrap();
+    session.await_count("Ruri Test Editor", 0).await;
 }
