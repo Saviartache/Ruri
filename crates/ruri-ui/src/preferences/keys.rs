@@ -1,4 +1,5 @@
 use super::{Draft, Kind};
+use crate::CMD;
 
 enum Choice {
     Theme,
@@ -58,12 +59,7 @@ impl Draft {
             Choice::Delay => format!("Delay {} ms", self.config.debounce_ms),
             Choice::Keep => format!("Keep window {}", state(self.config.keep_window)),
         };
-        let key = if cfg!(target_os = "macos") {
-            "⌘"
-        } else {
-            "Ctrl"
-        };
-        format!("{key} ↑↓ select   {key} ←→ change     {label}")
+        format!("{CMD} ↑↓ select   {CMD} ←→ change     {label}")
     }
 
     pub(super) fn adjust(&mut self, delta: isize) {

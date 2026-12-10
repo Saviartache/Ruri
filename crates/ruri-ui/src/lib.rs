@@ -28,6 +28,12 @@ use uikit::iced;
 type Editors = BTreeMap<String, text_editor::Content>;
 type Element<'a> = iced::Element<'a, Message>;
 
+const CMD: &str = if cfg!(target_os = "macos") {
+    "Cmd"
+} else {
+    "Ctrl"
+};
+
 #[derive(Debug, Clone)]
 enum Message {
     Start(mpsc::Sender<Control>, mpsc::Sender<Event>),
@@ -96,6 +102,10 @@ pub fn run(
     app.instance = Some(instance);
     app.startup = startup;
     app.notice = warnings.join(" · ");
+    launcher(app).run()
+}
+
+fn launcher(app: App) -> iced::Daemon<impl iced::Program<State = App, Message = Message>> {
     let state = RefCell::new(Some(app));
     iced::daemon(
         move || state.borrow_mut().take().expect("single daemon boot"),
@@ -106,8 +116,8 @@ pub fn run(
     .theme(theme::palette)
     .style(theme::root)
     .font(uikit::font::NERD_FONT_BYTES)
+    .default_font(uikit::font::NERD_FONT)
     .subscription(App::subscription)
-    .run()
 }
 
 impl App {

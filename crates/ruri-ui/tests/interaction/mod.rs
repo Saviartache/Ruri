@@ -8,6 +8,18 @@ fn app() -> App {
 }
 
 #[test]
+fn launcher_loads_and_selects_the_kit_font() {
+    let settings = iced::Program::settings(&launcher(app()));
+    assert_eq!(settings.default_font, uikit::font::NERD_FONT);
+    assert!(
+        settings
+            .fonts
+            .iter()
+            .any(|font| font.as_ref() == uikit::font::NERD_FONT_BYTES)
+    );
+}
+
+#[test]
 fn theme_preview_follows_the_draft_and_back_discards_it() {
     let mut app = app();
     let id = window::Id::unique();

@@ -1,16 +1,15 @@
 use super::*;
-use iced::widget::{column, container, image, row, scrollable, text};
+use iced::widget::{column, container, row, scrollable, stack, text};
 use iced::{Center, Fill};
 use ruri_protocol::{Icon, SearchResult};
-use std::sync::LazyLock;
 use uikit::font::{glyph, icon};
 use uikit::layout::{Sizable, gap};
 use uikit::scrollbar;
 use uikit::tokens::type_scale;
-use uikit::widgets::{Badge, Button, Draggable, Modal, Selectable, TextInput, modal};
-use uikit::window::{Frame, frame, header, theme_switch};
+use uikit::widgets::{Badge, Draggable, Modal, Selectable, modal};
+use uikit::window::{Frame, frame, header, resize_grip};
 
-mod footer;
+mod toolbar;
 
 pub(super) const ROW_HEIGHT: f32 = 54.0;
 
@@ -66,25 +65,28 @@ impl App {
             .on_close(Message::Control(Control::Hide))
             .on_minimize(Message::Minimize)
             .without_maximize()
-            .extra(theme_switch(Message::SwitchTheme))
+            .extra(self.header_extra())
             .rounded(frame::RADIUS);
         let title = Draggable::new(title).on_pick(Message::Drag);
         let body: Element<'_> = if let Some((prompt, _, _)) = &self.confirmation {
             Modal::new(modal::line(prompt).wrapping(text::Wrapping::WordOrGlyph))
                 .title("Confirm action")
                 .tone(modal::Tone::Caution)
+                .rounded(frame::RADIUS)
                 .action("Confirm", Message::Confirm)
-                .action("Cancel", Message::Back)
+                .action("Cancel  Esc", Message::Back)
                 .into()
         } else {
-            column![self.toolbar(), self.content()].into()
+            let inset = scrollbar::corner_inset(frame::RADIUS);
+            column![self.toolbar(), self.content()]
+                .padding(iced::padding::bottom(inset))
+                .into()
         };
-        Frame::new(column![
-            title,
-            container(body).height(Fill).width(Fill),
-            self.footer()
-        ])
-        .into()
+        let screen = column![title, container(body).height(Fill).width(Fill)];
+        let grip = container(resize_grip(Message::Resize))
+            .align_right(Fill)
+            .align_bottom(Fill);
+        Frame::new(stack![screen, grip]).into()
     }
 
     fn content(&self) -> Element<'_> {
@@ -114,56 +116,6 @@ impl App {
         } else {
             self.results()
         }
-    }
-
-    fn toolbar(&self) -> Element<'_> {
-        static LOGO: LazyLock<image::Handle> =
-            LazyLock::new(|| image::Handle::from_rgba(64, 64, ruri_platform::APP_ICON.as_slice()));
-        let logo = image(LOGO.clone()).width(32).height(32);
-        let mut bar = row![Draggable::new(logo).on_pick(Message::Drag)]
-            .spacing(gap::MD)
-            .align_y(Center);
-        let search = &self.session.search;
-        let title = if self.menu.is_some() {
-            Some("Actions")
-        } else if self.preferences.is_some() {
-            Some("Settings")
-        } else {
-            self.session.pages.last().map(|p| pages::title(&p.view))
-        };
-        if title.is_some() || search.scope.is_some() {
-            bar = bar.push(Button::neutral("‹  Back").hug().on_press(Message::Back));
-        }
-        if let Some(title) = title {
-            bar = bar.push(
-                container(text(title).wrapping(text::Wrapping::None))
-                    .width(Fill)
-                    .clip(true),
-            );
-        } else {
-            if let Some(scope) = &search.scope {
-                bar = bar.push(
-                    container(Badge::accent(&scope.title))
-                        .max_width(130)
-                        .max_height(32)
-                        .clip(true),
-                );
-            }
-            bar = bar.push(
-                TextInput::new("Search files, plugins and commands…", &search.query)
-                    .id("query")
-                    .size(16)
-                    .on_input(Message::Query),
-            );
-        }
-        if self.preferences.is_none() {
-            bar = bar.push(
-                Button::secondary("Settings")
-                    .hug()
-                    .on_press(Message::Control(Control::Settings)),
-            );
-        }
-        container(bar).padding([gap::SM, gap::MD]).into()
     }
 
     fn results(&self) -> Element<'_> {
