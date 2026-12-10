@@ -2,6 +2,7 @@ use super::{Element, Message, iced};
 use iced::keyboard::{Event, Key, Modifiers, key::Named};
 use iced::widget::{column, container, rich_text, row, scrollable, span, text};
 use iced::{Center, Fill, Subscription, color, event};
+use ruri_protocol::{Language, language, tr};
 use std::time::Instant;
 use uikit::layout::gap;
 use uikit::widgets::Button;
@@ -106,21 +107,34 @@ impl Practice {
     pub fn view(&self, dark: bool) -> Element<'_> {
         let line = &self.lines[self.index];
         let done = self.typed.len() == line.chars().count();
-        let title = if done { "Complete" } else { "Typing Practice" };
+        let title = if done {
+            tr("Complete", "Готово")
+        } else {
+            tr("Typing Practice", "Тренировка печати")
+        };
         let progress = format!("{title}   {} / {}", self.index + 1, self.lines.len());
         let accuracy = 100 - 100 * self.errors / self.attempts.max(1);
-        let stats = format!("{} WPM   {accuracy}% accuracy", self.wpm);
+        let stats = match language() {
+            Language::En => format!("{} WPM   {accuracy}% accuracy", self.wpm),
+            Language::Ru => format!("{} сл/мин   Точность {accuracy}%", self.wpm),
+        };
         let header = row![
-            Button::secondary("Back").hug().on_press(Message::Back),
+            Button::secondary(tr("Back", "Назад"))
+                .hug()
+                .on_press(Message::Back),
             text(progress).width(Fill).align_x(Center),
-            Button::secondary("Next")
+            Button::secondary(tr("Next", "Далее"))
                 .hug()
                 .on_press(Message::Practice(Change::Next))
         ]
         .align_y(Center);
         let footer = row![
             text(stats).width(Fill),
-            Button::secondary("Restart   Ctrl+R")
+            Button::secondary(if cfg!(target_os = "macos") {
+                tr("Restart   ⌘R", "Заново   ⌘R")
+            } else {
+                tr("Restart   Ctrl+R", "Заново   Ctrl+R")
+            })
                 .hug()
                 .on_press(Message::Practice(Change::Restart))
         ]

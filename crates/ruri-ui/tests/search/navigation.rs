@@ -57,7 +57,7 @@ fn plugin_and_search_command_share_the_plugin_prompt() {
         app.select(row, 0);
         let _ = app.execute(0);
         let scope = app.session.search.scope.as_ref().unwrap();
-        assert_eq!(scope.title, "Files Search…");
+        assert_eq!(scope.title, tr("Files Search…", "Поиск в «Files»…"));
         assert_eq!(scope.command.as_deref(), command);
         let _ = app.back();
     }

@@ -16,8 +16,13 @@ fn first_result() -> Task<Message> {
 impl App {
     pub(super) fn send(&mut self, command: Instruction) -> bool {
         if self.engine.try_send(command).is_err() {
-            self.notice
-                .show(NeonStatus::Error, "Engine busy. Try again.");
+            self.notice.show(
+                NeonStatus::Error,
+                tr(
+                    "Engine busy. Try again.",
+                    "Система занята. Повторите попытку.",
+                ),
+            );
             return false;
         }
         true
@@ -45,8 +50,9 @@ impl App {
                 message,
             } => {
                 if id == 0 || self.finish(&plugin, id) {
+                    let name = self.plugin_name(&plugin);
                     self.notice
-                        .show(NeonStatus::Error, format!("{plugin} · {message}"));
+                        .show(NeonStatus::Error, format!("{name} · {message}"));
                     if id != 0 && matches!(plugin.as_str(), "ruri.system" | "ruri.windows") {
                         return self.show_response();
                     }
@@ -158,7 +164,10 @@ impl App {
                         .last()
                         .is_none_or(|p| p.view.id() != view.id())
                 {
-                    self.notice.show(NeonStatus::Error, "Invalid view update");
+                    self.notice.show(
+                        NeonStatus::Error,
+                        tr("Invalid view update", "Ошибка обновления страницы"),
+                    );
                     return Task::none();
                 }
                 if update
@@ -179,8 +188,13 @@ impl App {
                     self.editors.pop();
                 }
                 if self.session.pages.len() >= 16 {
-                    self.notice
-                        .show(NeonStatus::Warning, "Navigation limit reached");
+                    self.notice.show(
+                        NeonStatus::Warning,
+                        tr(
+                            "Navigation limit reached",
+                            "Достигнут предел вложенности страниц",
+                        ),
+                    );
                     return Task::none();
                 }
                 let page = Page::new(plugin, view);
@@ -205,8 +219,13 @@ impl App {
                 if let Some(target) = self.target.filter(|t| t.handle().is_some()) {
                     return Paste::start(target, self.next_id, text);
                 }
-                self.notice
-                    .show(NeonStatus::Info, "Copied · No previous window available");
+                self.notice.show(
+                    NeonStatus::Info,
+                    tr(
+                        "Copied · No previous window available",
+                        "Скопировано · Предыдущее окно недоступно",
+                    ),
+                );
                 iced::clipboard::write(text)
             }
             HostOperation::OpenPath(path) | HostOperation::RevealPath(path) => Task::perform(
@@ -215,7 +234,9 @@ impl App {
                         ruri_platform::open_path(&path.into_path(), reveal)
                     })
                     .await
-                    .unwrap_or_else(|_| Err("File operation interrupted".into()))
+                    .unwrap_or_else(|_| {
+                        Err(tr("File operation interrupted", "Операция с файлом прервана").into())
+                    })
                 },
                 Message::OpenedPath,
             ),

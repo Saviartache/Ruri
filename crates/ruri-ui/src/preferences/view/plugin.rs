@@ -9,44 +9,46 @@ impl Draft {
         let m = &p.manifest;
         let mut sections = column![self.access(i, p)].spacing(gap::MD);
         if !m.settings.is_empty() {
-            let mut options = column![heading("Configuration")].spacing(gap::XS);
+            let mut options = column![heading(tr("Configuration", "Параметры"))].spacing(gap::XS);
             for (j, field) in m.settings.iter().enumerate() {
                 let id = format!("{i}/{}", field.id);
                 let control = match field.kind {
                     Kind::Toggle | Kind::Checkbox => {
-                        let input = fields::input(field, id, &p.settings, &self.editors);
+                        let input = fields::input(field, id, &p.settings, &self.editors, Some(m));
                         line(&field.title, input)
                     }
-                    _ => fields::field(field, id, &p.settings, &self.editors),
+                    _ => fields::field(field, id, &p.settings, &self.editors, Some(m)),
                 };
                 options = options.push(self.setting(Choice::Field(i, j), control));
             }
-            let reset = Button::secondary("Reset configuration").on_press(msg(Change::Reset(i)));
+            let reset = Button::secondary(tr("Reset configuration", "Сбросить параметры"))
+                .on_press(msg(Change::Reset(i)));
             sections = sections.push(card(options.push(reset)));
         }
         if !m.commands.is_empty() {
-            let mut actions = column![heading("Commands")].spacing(gap::SM);
+            let mut actions = column![heading(tr("Commands", "Команды"))].spacing(gap::SM);
             for (j, command) in m.commands.iter().enumerate() {
                 let b = &command.binding;
                 let run = (p.enabled && !b.disabled).then(|| msg(Change::Command(i, j)));
                 let title = Button::secondary(&command.title)
                     .fill_w()
+                    .height(iced::Shrink)
+                    .padding([gap::SM, gap::MD])
                     .on_press_maybe(run);
-                let alias = TextInput::new("Alias", &b.alias)
+                let alias = TextInput::new(tr("Alias", "Псевдоним"), &b.alias)
                     .on_input(move |s| msg(Change::Alias(i, j, s)));
-                let key = TextInput::new("Hotkey", &b.shortcut)
+                let key = TextInput::new(tr("Hotkey", "Сочетание клавиш"), &b.shortcut)
                     .on_input(move |s| msg(Change::Hotkey(i, j, s)));
                 let enabled =
                     Toggle::new(!b.disabled).on_toggle(move |v| msg(Change::Available(i, j, v)));
-                let line = row![
-                    title,
-                    container(alias).width(84),
-                    container(key).width(148),
+                let bindings = row![
+                    container(alias).width(Fill),
+                    container(key).width(Fill),
                     enabled
                 ]
                 .spacing(gap::SM)
                 .align_y(Center);
-                actions = actions.push(line);
+                actions = actions.push(column![title, bindings].spacing(gap::XS));
             }
             sections = sections.push(card(actions));
         }
@@ -62,19 +64,25 @@ impl Draft {
         let enable = Toggle::new(p.enabled).on_toggle(move |v| msg(Change::Enabled(i, v)));
         let access = column![
             container(title).padding(gap::SM),
-            self.setting(Choice::Enable(i), line("Enabled", enable)),
+            self.setting(Choice::Enable(i), line(tr("Enabled", "Включён"), enable)),
         ]
         .spacing(gap::XS);
         if ruri_core::session::command_palette(p) {
             return card(access);
         }
         let global = Toggle::new(p.global).on_toggle(move |v| msg(Change::Global(i, v)));
-        let note = label("Enable only trusted plugins. Global search shares your queries.")
+        let note = label(tr(
+            "Enable only trusted plugins. Global search shares your queries.",
+            "Включайте только проверенные плагины. При глобальном поиске они получают ваши запросы.",
+        ))
             .size(type_scale::BODY)
             .style(text::secondary);
         card(
             access
-                .push(self.setting(Choice::Global(i), line("Global search", global)))
+                .push(self.setting(
+                    Choice::Global(i),
+                    line(tr("Global search", "Глобальный поиск"), global),
+                ))
                 .push(container(note).padding(gap::SM)),
         )
     }
@@ -83,22 +91,25 @@ impl Draft {
 fn details(p: &Plugin) -> Card<'_, Message> {
     let m = &p.manifest;
     let permissions = m.permissions.iter().map(|permission| match permission {
-        Permission::OpenPath => "Open files",
-        Permission::RevealPath => "Show files in their folder",
-        Permission::ClipboardWrite => "Write to clipboard",
-        Permission::Paste => "Paste into previous window",
+        Permission::OpenPath => tr("Open files", "Открывать файлы"),
+        Permission::RevealPath => tr("Show files in their folder", "Показывать файлы в папке"),
+        Permission::ClipboardWrite => tr("Write to clipboard", "Записывать в буфер обмена"),
+        Permission::Paste => tr("Paste into previous window", "Вставлять в предыдущее окно"),
     });
     let permissions = if m.permissions.is_empty() {
-        "None".to_owned()
+        tr("None", "Нет").to_owned()
     } else {
         permissions.collect::<Vec<_>>().join(", ")
     };
     let details = column![
-        label("Plugin details").size(type_scale::TITLE),
-        detail("Identifier", &m.id),
-        detail("Version", &m.version),
-        detail("Permissions", permissions),
-        detail("Executable", p.executable.to_string_lossy()),
+        label(tr("Plugin details", "О плагине")).size(type_scale::TITLE),
+        detail(tr("Identifier", "Идентификатор"), &m.id),
+        detail(tr("Version", "Версия"), &m.version),
+        detail(tr("Permissions", "Разрешения"), permissions),
+        detail(
+            tr("Executable", "Файл плагина"),
+            p.executable.to_string_lossy()
+        ),
     ]
     .spacing(gap::SM)
     .padding(gap::SM);
@@ -110,7 +121,7 @@ fn detail<'a>(name: &'static str, value: impl Into<std::borrow::Cow<'a, str>>) -
         .size(type_scale::LEAD)
         .width(Fill)
         .wrapping(text::Wrapping::WordOrGlyph);
-    row![label(name).style(text::secondary).width(92), value]
+    row![label(name).style(text::secondary).width(112), value]
         .spacing(gap::MD)
         .into()
 }

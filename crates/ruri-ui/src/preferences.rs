@@ -167,7 +167,10 @@ impl App {
                 {
                     self.notice.show(
                         NeonStatus::Warning,
-                        "Save settings before running this command",
+                        tr(
+                            "Save settings before running this command",
+                            "Сохраните настройки перед запуском команды",
+                        ),
                     );
                 } else {
                     return self.run_command(i, j);
@@ -226,7 +229,7 @@ impl App {
             async move {
                 tokio::task::spawn_blocking(move || config.save(&path))
                     .await
-                    .map_err(|_| "Save interrupted".to_string())?
+                    .map_err(|_| tr("Save interrupted", "Сохранение прервано").to_string())?
                     .map_err(|e| e.to_string())
             },
             done,
@@ -262,7 +265,10 @@ impl App {
         self.cancel();
         self.editors.clear();
         self.session = Session::default();
-        self.notice.show(NeonStatus::Success, "Settings saved");
+        self.notice.show(
+            NeonStatus::Success,
+            tr("Settings saved", "Настройки сохранены"),
+        );
         if reload {
             self.send(Instruction::Reload(self.plugins.clone()));
         }

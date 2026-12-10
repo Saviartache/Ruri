@@ -110,3 +110,29 @@ fn validation_returns_to_the_plugin_with_the_invalid_field() {
         Choice::Global(1)
     );
 }
+
+#[test]
+fn localized_selection_keeps_the_wire_value_and_reset_default() {
+    let mut app = app();
+    let draft = app.preferences.as_mut().unwrap();
+    let p = &mut draft.plugins[0];
+    let field = &mut p.manifest.settings[0];
+    field.kind = Kind::Select(vec!["Paste".into(), "Copy".into()]);
+    field.default = "Paste".into();
+    p.manifest.ru.insert("Copy".into(), "Копировать".into());
+    p.manifest = p.manifest.clone().localized(Language::Ru);
+    p.settings.insert("body".into(), "Paste".into());
+    draft.selected = Choice::Field(0, 0);
+    draft.adjust(1);
+    let p = &draft.plugins[0];
+    let choice = fields::SelectOption::new(&p.settings["body"], Some(&p.manifest));
+    assert_eq!(choice.to_string(), "Копировать");
+    assert_eq!(choice.value, "Copy");
+    assert_eq!(fields::SelectOption::new("Copy", None).to_string(), "Copy");
+    assert!(fields::validate(&p.manifest.settings, &p.settings).is_ok());
+    let _ = app.preferences(Change::Reset(0));
+    assert_eq!(
+        app.preferences.unwrap().plugins[0].settings["body"],
+        "Paste"
+    );
+}

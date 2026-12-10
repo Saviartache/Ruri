@@ -2,18 +2,18 @@ use super::*;
 use iced::widget::column;
 use uikit::widgets::{Button, Select};
 
-const GROUPS: [&str; 11] = [
-    "All categories",
-    "Smileys & Emotion",
-    "People & Body",
-    "Animals & Nature",
-    "Food & Drink",
-    "Travel & Places",
-    "Activities",
-    "Objects",
-    "Symbols",
-    "Flags",
-    "Typography",
+const GROUPS: [(&str, &str); 11] = [
+    ("All categories", "Все категории"),
+    ("Smileys & Emotion", "Смайлы и эмоции"),
+    ("People & Body", "Люди и жесты"),
+    ("Animals & Nature", "Животные и природа"),
+    ("Food & Drink", "Еда и напитки"),
+    ("Travel & Places", "Путешествия и места"),
+    ("Activities", "Занятия"),
+    ("Objects", "Предметы"),
+    ("Symbols", "Символы"),
+    ("Flags", "Флаги"),
+    ("Typography", "Типографика"),
 ];
 
 impl App {
@@ -59,14 +59,15 @@ impl App {
         let search = &self.session.search;
         let (group, page) = self.emoji;
         let next = self.more_emoji();
-        let groups = Select::new(GROUPS, Some(GROUPS[group]), |value| {
-            Message::Emoji(GROUPS.iter().position(|g| *g == value).unwrap_or(0), 0)
+        let labels = GROUPS.map(|(en, ru)| tr(en, ru));
+        let groups = Select::new(labels, Some(labels[group]), move |value| {
+            Message::Emoji(labels.iter().position(|g| *g == value).unwrap_or(0), 0)
         })
         .w(180.);
-        let caption = search
-            .results
-            .get(search.selected)
-            .map_or("No matching emoji", |h| h.item.subtitle.as_str());
+        let caption = search.results.get(search.selected).map_or(
+            tr("No matching emoji", "Эмодзи не найдены"),
+            |h| h.item.subtitle.as_str(),
+        );
         let bar = row![
             groups,
             container(text(caption).size(type_scale::LEAD))

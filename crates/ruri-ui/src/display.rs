@@ -51,11 +51,11 @@ impl App {
         let title = Draggable::new(title).on_pick(Message::Drag);
         let body: Element<'_> = if let Some((prompt, _, _)) = &self.confirmation {
             Modal::new(modal::line(prompt).wrapping(text::Wrapping::WordOrGlyph))
-                .title("Confirm action")
+                .title(tr("Confirm action", "Подтверждение действия"))
                 .tone(modal::Tone::Caution)
                 .rounded(frame::RADIUS)
-                .action("Confirm", Message::Confirm)
-                .action("Cancel  Esc", Message::Back)
+                .action(tr("Confirm", "Подтвердить"), Message::Confirm)
+                .action(tr("Cancel  Esc", "Отмена  Esc"), Message::Back)
                 .into()
         } else if let Some(practice) = &self.practice {
             practice.view(self.config.dark)

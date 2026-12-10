@@ -21,7 +21,7 @@ use ruri_core::config::Config;
 use ruri_core::engine::{self, Event, Instruction};
 use ruri_core::session::Session;
 use ruri_platform::{Control, Instance, Integration};
-use ruri_protocol::{Invocation, Method};
+use ruri_protocol::{Invocation, Language, Method, language, tr};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;

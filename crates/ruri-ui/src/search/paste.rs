@@ -48,8 +48,13 @@ impl Paste {
             }
             Step::Hide(revision) => {
                 if revision == 0 || revision != Target::clipboard_sequence() {
-                    app.notice
-                        .show(NeonStatus::Error, "Clipboard changed. Paste cancelled.");
+                    app.notice.show(
+                        NeonStatus::Error,
+                        tr(
+                            "Clipboard changed. Paste cancelled.",
+                            "Буфер обмена изменился. Вставка отменена.",
+                        ),
+                    );
                     return Task::none();
                 }
                 let hide = app.control(Control::Hide);

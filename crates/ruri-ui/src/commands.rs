@@ -2,6 +2,13 @@ use super::*;
 use ruri_core::session::Scope;
 use ruri_protocol::Mode;
 
+pub(super) fn search_prompt(name: &str) -> String {
+    match language() {
+        Language::En => format!("{name} Search…"),
+        Language::Ru => format!("Поиск в «{name}»…"),
+    }
+}
+
 pub(super) fn needs_previous_focus(plugin: &str, action: &str) -> bool {
     plugin == "ruri.system" && matches!(action, "clipboard" | "snap_layouts")
 }
@@ -49,10 +56,12 @@ pub(super) fn validate_aliases(plugins: &[Plugin]) -> Result<(), String> {
         }
         let alias = &binding.alias;
         if alias.len() > 64 || alias.contains(char::is_whitespace) || alias.starts_with(':') {
-            return Err(format!("Invalid alias for {}", c.title));
+            let message = tr("Invalid alias for", "Недопустимый псевдоним команды");
+            return Err(format!("{message} {}", c.title));
         }
         if !aliases.insert(alias.to_ascii_lowercase()) {
-            return Err(format!("Duplicate alias: {alias}"));
+            let message = tr("Duplicate alias", "Псевдоним уже занят");
+            return Err(format!("{message}: {alias}"));
         }
     }
     Ok(())
@@ -77,7 +86,7 @@ impl App {
             return Task::none();
         };
         let plugin = p.manifest.id.clone();
-        let title = format!("{} Search…", p.manifest.name);
+        let title = search_prompt(&p.manifest.name);
         let action_id = c.id.clone();
         let mode = c.mode;
         self.cancel();

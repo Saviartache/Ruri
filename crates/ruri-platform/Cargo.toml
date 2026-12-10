@@ -15,6 +15,7 @@ tiny-skia = "0.12.0"
 global-hotkey.workspace = true
 interprocess = { workspace = true, features = ["tokio"] }
 open = { workspace = true, features = ["shellexecute-on-windows"] }
+ruri-protocol.workspace = true
 ruri-storage.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "rt", "sync", "time"] }
 

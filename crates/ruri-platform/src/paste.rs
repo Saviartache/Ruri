@@ -1,3 +1,4 @@
+use ruri_protocol::tr;
 use windows_sys::Win32::System::DataExchange::GetClipboardSequenceNumber;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -44,18 +45,30 @@ impl Target {
         for _ in 0..40 {
             tokio::time::sleep(std::time::Duration::from_millis(12)).await;
             if sequence == 0 || Self::clipboard_sequence() != sequence {
-                return Err("Clipboard changed. Paste cancelled.".into());
+                return Err(tr(
+                    "Clipboard changed. Paste cancelled.",
+                    "Буфер обмена изменился. Вставка отменена.",
+                )
+                .into());
             }
             if let Some(active) = Self::foreground() {
                 if active != self {
-                    return Err("Active window changed. Paste cancelled.".into());
+                    return Err(tr(
+                        "Active window changed. Paste cancelled.",
+                        "Активное окно изменилось. Вставка отменена.",
+                    )
+                    .into());
                 }
                 if keys_released() {
                     return Ok(());
                 }
             }
         }
-        Err("Could not return to the previous window. Use Ctrl+V to paste.".into())
+        Err(tr(
+            "Could not return to the previous window. Use Ctrl+V to paste.",
+            "Не удалось вернуться в предыдущее окно. Для вставки нажмите Ctrl+V.",
+        )
+        .into())
     }
 
     pub fn paste(self, sequence: u32) -> Result<(), String> {
@@ -64,7 +77,11 @@ impl Target {
             || Self::clipboard_sequence() != sequence
             || Self::foreground() != Some(self)
         {
-            return Err("Window or clipboard changed. Paste cancelled.".into());
+            return Err(tr(
+                "Window or clipboard changed. Paste cancelled.",
+                "Окно или буфер обмена изменились. Вставка отменена.",
+            )
+            .into());
         }
         send_paste()
     }
@@ -104,5 +121,9 @@ fn send_paste() -> Result<(), String> {
         let release = &keys[(4 - held) as usize..];
         unsafe { SendInput(held, release.as_ptr(), size_of::<INPUT>() as i32) };
     }
-    Err("Windows blocked paste. Use Ctrl+V to paste.".into())
+    Err(tr(
+        "Windows blocked paste. Use Ctrl+V to paste.",
+        "Windows заблокировала вставку. Для вставки нажмите Ctrl+V.",
+    )
+    .into())
 }

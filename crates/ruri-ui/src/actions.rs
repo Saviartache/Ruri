@@ -127,7 +127,7 @@ impl App {
             match hit.command {
                 Some(Mode::Search) => {
                     let scope = Scope {
-                        title: format!("{} Search…", self.plugin_name(&plugin)),
+                        title: commands::search_prompt(self.plugin_name(&plugin)),
                         plugin,
                         command: (!call.action_id.is_empty()).then_some(call.action_id),
                     };

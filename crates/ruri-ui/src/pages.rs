@@ -110,7 +110,8 @@ impl App {
                         );
                     }
                     previous = item.group.as_ref();
-                    content = content.push(display::item(item, i, page.selected == i, ""));
+                    content =
+                        content.push(display::item(item, i, page.selected == i, &page.plugin, ""));
                 }
             }
             View::Detail { fields, .. } => {
@@ -123,7 +124,7 @@ impl App {
                 content = content.spacing(gap::LG);
                 if let Some(editors) = self.editors.last() {
                     for (i, f) in fields.iter().enumerate() {
-                        let input = fields::field(f, f.id.clone(), &page.values, editors);
+                        let input = fields::field(f, f.id.clone(), &page.values, editors, None);
                         let mark = if i == page.selected { "›" } else { "" };
                         content =
                             content.push(row![text(mark).width(18).style(text::primary), input]);
@@ -149,7 +150,7 @@ fn detail<'a>(key: &'a str, v: &'a Value) -> Element<'a> {
     let body = text(value(v))
         .size(type_scale::TITLE)
         .wrapping(text::Wrapping::WordOrGlyph);
-    let copy = Button::neutral("Copy")
+    let copy = Button::neutral(tr("Copy", "Копировать"))
         .hug()
         .build()
         .on_press_with(move || Message::Copy(value(v).into_owned()));

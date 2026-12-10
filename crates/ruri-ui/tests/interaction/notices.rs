@@ -76,7 +76,7 @@ fn successful_save_returns_to_search_with_a_success_notice() {
     assert!(app.in_search());
     let notice = app.notice.current.as_ref().unwrap();
     assert_eq!(notice.status, NeonStatus::Success);
-    assert_eq!(notice.text, "Settings saved");
+    assert_eq!(notice.text, tr("Settings saved", "Настройки сохранены"));
 }
 
 #[test]

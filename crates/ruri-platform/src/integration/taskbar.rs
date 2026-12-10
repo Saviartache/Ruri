@@ -1,4 +1,5 @@
 use super::{TRAY_PIXELS, taskbar_pixels};
+use ruri_protocol::tr;
 use std::cell::RefCell;
 use std::ptr::null_mut;
 use std::rc::{Rc, Weak};
@@ -68,7 +69,13 @@ pub(super) fn build(
     if unsafe { SetWindowSubclass(hwnd, Some(on_message), 1, listener as usize) } == 0 {
         // SAFETY: Registration failed, so no callback can access the allocation.
         unsafe { drop(Box::from_raw(listener)) };
-        warnings.push("Could not monitor the Windows taskbar theme".into());
+        warnings.push(
+            tr(
+                "Could not monitor the Windows taskbar theme",
+                "Не удалось отслеживать тему панели задач Windows",
+            )
+            .into(),
+        );
     } else {
         refresh(&tray);
     }
@@ -80,7 +87,11 @@ fn refresh(tray: &Tray) {
     if let Ok(mut state) = tray.try_borrow_mut()
         && let Err(error) = state.sync_theme()
     {
-        eprintln!("Could not update the Windows tray icon: {error}");
+        let message = tr(
+            "Could not update the Windows tray icon",
+            "Не удалось обновить значок в области уведомлений Windows",
+        );
+        eprintln!("{message}: {error}");
     }
 }
 

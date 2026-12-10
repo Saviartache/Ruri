@@ -22,24 +22,24 @@ fn result_icon(item: &SearchResult) -> char {
     }
 }
 
-pub(crate) fn plugin_icon(name: &str) -> char {
-    match name {
-        "Applications" => glyph::PLAY,
-        "Files" => glyph::FOLDER,
-        "Calculator" => glyph::PLUS,
-        "Calendar" => glyph::CALENDAR,
-        "Clipboard History" => glyph::CLIPBOARD,
-        "Emoji & Symbols" => glyph::STAR,
-        "Snippets" => glyph::FILE_TEXT,
-        "System Actions" => glyph::COG,
-        "Typing Practice" => glyph::PENCIL,
-        "Window Management" => glyph::TABLE,
+pub(crate) fn plugin_icon(id: &str) -> char {
+    match id {
+        "ruri.applications" => glyph::PLAY,
+        "ruri.files" => glyph::FOLDER,
+        "ruri.calculator" => glyph::PLUS,
+        "ruri.calendar" => glyph::CALENDAR,
+        "ruri.clipboard" => glyph::CLIPBOARD,
+        "ruri.emoji" => glyph::STAR,
+        "ruri.snippets" => glyph::FILE_TEXT,
+        "ruri.system" => glyph::COG,
+        "ruri.typing" => glyph::PENCIL,
+        "ruri.windows" => glyph::TABLE,
         _ => glyph::PUZZLE_PIECE,
     }
 }
 
-fn preview<'a>(item: &'a SearchResult, source: &str) -> Element<'a> {
-    if matches!(source, "Calculator" | "Clipboard History")
+fn preview<'a>(item: &'a SearchResult, plugin: &str) -> Element<'a> {
+    if matches!(plugin, "ruri.calculator" | "ruri.clipboard")
         && let Some(color) = [&item.title, &item.subtitle].into_iter().find_map(|s| {
             if s.is_ascii() && s.starts_with('#') {
                 s.parse::<iced::Color>().ok()
@@ -51,7 +51,7 @@ fn preview<'a>(item: &'a SearchResult, source: &str) -> Element<'a> {
         return symbol(glyph::CIRCLE).color(color).into();
     }
     if matches!(item.icon, Icon::Plugin) {
-        return symbol(plugin_icon(source)).into();
+        return symbol(plugin_icon(plugin)).into();
     }
     symbol(result_icon(item)).into()
 }
@@ -78,18 +78,19 @@ pub(crate) fn item<'a>(
     item: &'a SearchResult,
     i: usize,
     active: bool,
+    plugin: &str,
     source: &'a str,
 ) -> Element<'a> {
     let line = |s: &'a str| text(s).wrapping(text::Wrapping::None);
     let mut title = line(&item.title).size(type_scale::TITLE).style(text::base);
-    if source == "Emoji & Symbols" && item.id == item.title {
+    if plugin == "ruri.emoji" && item.id == item.title {
         title = title
             .font(iced::Font::with_name("Segoe UI Emoji"))
             .shaping(text::Shaping::Advanced)
             .size(22);
     }
     let mut label = column![title].spacing(gap::XS);
-    if source == "Calculator"
+    if plugin == "ruri.calculator"
         && item.subtitle.len() <= 512
         && item
             .metadata
@@ -100,14 +101,14 @@ pub(crate) fn item<'a>(
     } else if !item.subtitle.is_empty() {
         label = label.push(line(&item.subtitle).size(type_scale::LEAD).style(caption));
     }
-    let icon = container(preview(item, source)).center(32);
+    let icon = container(preview(item, plugin)).center(32);
     let mut content = row![icon, container(label).width(Fill).clip(true)]
         .spacing(gap::MD)
         .align_y(Center);
     if !source.is_empty() && source != item.title {
         content = content.push(
             container(line(source).size(type_scale::BODY).style(caption))
-                .max_width(150)
+                .max_width(190)
                 .clip(true),
         );
     }
@@ -130,15 +131,21 @@ impl App {
             return self.empty_search();
         }
         let (label, spacing) = if self.showing_quick_access() {
-            ("Quick access", gap::XS)
+            (tr("Quick access", "Быстрый доступ"), gap::XS)
         } else {
-            ("Results", 0.0)
+            (tr("Results", "Результаты"), 0.0)
         };
         let heading = container(Badge::new(label)).padding([gap::XS, gap::LG]);
         let mut list = column![].width(Fill).spacing(spacing);
         for (i, hit) in search.results.iter().enumerate() {
             let source = self.plugin_name(&hit.plugin);
-            list = list.push(item(&hit.item, i, i == search.selected, source));
+            list = list.push(item(
+                &hit.item,
+                i,
+                i == search.selected,
+                &hit.plugin,
+                source,
+            ));
         }
         let rows = scrollable(list.padding(scrollbar::symmetric([gap::XS, gap::LG])))
             .id("results")
@@ -152,15 +159,18 @@ impl App {
     fn empty_search(&self) -> Element<'_> {
         let search = &self.session.search;
         let message = if self.search_busy() {
-            "Searching…"
+            tr("Searching…", "Идёт поиск…")
         } else if search.query.trim().is_empty() {
             if search.scope.is_some() {
-                "Start typing to search"
+                tr("Start typing to search", "Начните вводить запрос")
             } else {
-                "Enable a plugin in Settings to get started"
+                tr(
+                    "Enable a plugin in Settings to get started",
+                    "Включите плагин в настройках",
+                )
             }
         } else {
-            "No results"
+            tr("No results", "Ничего не найдено")
         };
         let empty = column![symbol(glyph::SEARCH), text(message).size(type_scale::TITLE)]
             .align_x(Center)

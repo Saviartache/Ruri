@@ -11,7 +11,7 @@ impl App {
         let mut extra = row![].spacing(gap::MD).align_y(Center);
         if self.pending.is_some() || !self.searching.is_empty() {
             extra = extra.push(
-                text("Working…")
+                text(tr("Working…", "Выполняется…"))
                     .size(type_scale::BODY)
                     .style(text::secondary),
             );
@@ -21,9 +21,9 @@ impl App {
 
     fn section(&self) -> Option<&str> {
         if self.preferences.is_some() {
-            Some("Settings")
+            Some(tr("Settings", "Настройки"))
         } else if self.menu.is_some() {
-            Some("Actions")
+            Some(tr("Actions", "Действия"))
         } else {
             self.session
                 .pages
@@ -52,10 +52,15 @@ impl App {
                 .clip(true);
             bar = bar.push(self.status_line(title));
         } else {
-            let prompt = search
-                .scope
-                .as_ref()
-                .map_or("Search apps, files and commands…", |s| s.title.as_str());
+            let prompt = search.scope.as_ref().map_or_else(
+                || {
+                    tr(
+                        "Search apps, files and commands…",
+                        "Поиск приложений, файлов и команд…",
+                    )
+                },
+                |s| s.title.as_str(),
+            );
             let input = TextInput::new(prompt, &search.query)
                 .id("query")
                 .size(type_scale::TITLE)
@@ -66,9 +71,13 @@ impl App {
             bar = bar.push(Button::icon(glyph::ARROW_LEFT).on_press(Message::Back));
         }
         if self.preferences.is_some() {
-            bar = bar.push(Button::primary("Save settings").hug().on_press_maybe(
-                (!self.saving()).then_some(Message::Preferences(preferences::Change::Save)),
-            ));
+            bar = bar.push(
+                Button::primary(tr("Save settings", "Сохранить"))
+                    .hug()
+                    .on_press_maybe(
+                        (!self.saving()).then_some(Message::Preferences(preferences::Change::Save)),
+                    ),
+            );
         } else {
             if self.menu.is_none() {
                 bar = self.tools(bar);

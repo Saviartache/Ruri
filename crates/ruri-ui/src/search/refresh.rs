@@ -65,7 +65,10 @@ impl App {
 
     pub(crate) fn query(&mut self, query: String) -> Task<Message> {
         if query.len() > 8192 {
-            self.notice.show(NeonStatus::Warning, "Query is too long");
+            self.notice.show(
+                NeonStatus::Warning,
+                tr("Query is too long", "Слишком длинный запрос"),
+            );
             return Task::none();
         }
         self.cancel();

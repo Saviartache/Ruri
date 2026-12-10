@@ -1,4 +1,4 @@
-use super::{Change, Choice, Draft, Element, Message, Plugin, iced, msg, scroll};
+use super::{Change, Choice, Draft, Element, Message, Plugin, iced, msg, scroll, tr};
 use iced::widget::{column, container, row, scrollable, text};
 use iced::{Center, Fill};
 use uikit::font::{glyph, icon};
@@ -30,12 +30,20 @@ impl Draft {
     }
 
     fn navigation(&self, current: Option<usize>) -> Element<'_> {
-        let mut list = column![tab("General", None, current.is_none())].spacing(gap::XS);
+        let general = tab(
+            tr("General", "Общие"),
+            glyph::SLIDERS,
+            None,
+            current.is_none(),
+        );
+        let mut list = column![general].spacing(gap::XS);
         if !self.plugins.is_empty() {
-            list = list.push(container(Badge::new("Plugins")).padding([gap::SM, gap::MD]));
+            let plugins = Badge::new(tr("Plugins", "Плагины"));
+            list = list.push(container(plugins).padding([gap::SM, gap::MD]));
         }
         for (i, p) in self.plugins.iter().enumerate() {
-            list = list.push(tab(&p.manifest.name, Some(i), current == Some(i)));
+            let glyph = crate::display::plugin_icon(&p.manifest.id);
+            list = list.push(tab(&p.manifest.name, glyph, Some(i), current == Some(i)));
         }
         let sections = scrollable(list.padding(scrollbar::symmetric(gap::XS)))
             .id(scroll::NAV)
@@ -51,7 +59,7 @@ impl Draft {
         let config = &self.config;
         let theme = Toggle::new(config.dark).on_toggle(|v| msg(Change::Dark(v)));
         let shortcut = column![
-            label("Global shortcut"),
+            label(tr("Global shortcut", "Глобальное сочетание клавиш")),
             TextInput::new("Alt+Space", &config.shortcut)
                 .id("settings-shortcut")
                 .on_input(|s| msg(Change::Shortcut(s))),
@@ -59,13 +67,16 @@ impl Draft {
         .padding(gap::SM)
         .spacing(gap::SM);
         let window = column![
-            heading("Launcher"),
+            heading(tr("Launcher", "Окно запуска")),
             shortcut,
-            self.setting(Choice::Theme, line("Dark theme", theme)),
+            self.setting(Choice::Theme, line(tr("Dark theme", "Тёмная тема"), theme)),
             self.setting(
                 Choice::Keep,
                 line(
-                    "Keep window in memory when hidden",
+                    tr(
+                        "Keep window in memory when hidden",
+                        "Оставлять скрытое окно в памяти"
+                    ),
                     Toggle::new(config.keep_window).on_toggle(|v| msg(Change::Retain(v))),
                 ),
             ),
@@ -73,11 +84,17 @@ impl Draft {
         .spacing(gap::XS);
         let delay = config.debounce_ms as u16;
         let input = column![
-            line("Input delay", Badge::accent(format!("{delay} ms"))),
+            line(
+                tr("Input delay", "Задержка ввода"),
+                Badge::accent(format!("{delay} {}", tr("ms", "мс"))),
+            ),
             Slider::new(0..=500, delay, |v| msg(Change::Delay(v))),
         ];
-        let search =
-            column![heading("Search"), self.setting(Choice::Delay, input)].spacing(gap::XS);
+        let search = column![
+            heading(tr("Search", "Поиск")),
+            self.setting(Choice::Delay, input)
+        ]
+        .spacing(gap::XS);
         column![card(window), card(search)].spacing(gap::MD).into()
     }
 
@@ -93,16 +110,15 @@ impl Draft {
     }
 }
 
-fn tab(name: &str, index: Option<usize>, active: bool) -> Element<'_> {
-    let glyph = if index.is_some() {
-        crate::display::plugin_icon(name)
-    } else {
-        glyph::SLIDERS
-    };
-    let line = row![icon(glyph).size(gap::XL).line_height(1.0), label(name)]
-        .spacing(gap::SM)
-        .align_y(Center);
+fn tab(name: &str, glyph: char, index: Option<usize>, active: bool) -> Element<'_> {
+    let line = row![
+        icon(glyph).size(gap::XL).line_height(1.0),
+        label(name).width(Fill)
+    ]
+    .spacing(gap::SM)
+    .align_y(Center);
     let entry = Selectable::new(line)
+        .h(iced::Shrink)
         .padding([gap::XS, gap::SM])
         .selected(active)
         .on_press(msg(Change::Open(index)));

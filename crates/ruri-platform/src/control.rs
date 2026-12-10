@@ -33,8 +33,8 @@ impl Control {
             .filter(|_| args.next().is_none())
             .map(|&(_, command)| command)
             .ok_or_else(|| {
-                "Usage: ruri [--show|--hide|--toggle|--settings|--background|--quit|--version]"
-                    .to_owned()
+                let usage = ruri_protocol::tr("Usage", "Использование");
+                format!("{usage}: ruri [--show|--hide|--toggle|--settings|--background|--quit|--version]")
             })
     }
 

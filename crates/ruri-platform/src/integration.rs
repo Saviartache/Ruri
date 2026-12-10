@@ -1,5 +1,6 @@
 use crate::Control;
 use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState, hotkey::HotKey};
+use ruri_protocol::tr;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use tokio::sync::mpsc::{Sender, WeakSender};
@@ -38,7 +39,11 @@ impl Integration {
             _tray: match tray(&mut warnings) {
                 Ok(tray) => Some(tray),
                 Err(error) => {
-                    warnings.push(format!("Tray unavailable: {error}"));
+                    let message = tr(
+                        "Tray unavailable",
+                        "Значок в области уведомлений недоступен",
+                    );
+                    warnings.push(format!("{message}: {error}"));
                     None
                 }
             },
@@ -62,18 +67,22 @@ impl Integration {
     ) -> Result<(), String> {
         let next = shortcuts(shortcut, commands)?;
         if wayland() {
-            return Err("Wayland: bind ruri --toggle in your compositor".into());
+            return Err(tr(
+                "Wayland: bind ruri --toggle in your compositor",
+                "Wayland: назначьте сочетание клавиш для ruri --toggle в настройках композитора",
+            )
+            .into());
         }
         if self.active == next {
             return Ok(());
         }
         if self.manager.is_none() {
-            self.manager = Some(GlobalHotKeyManager::new().map_err(|e| e.to_string())?);
+            self.manager = Some(GlobalHotKeyManager::new().map_err(|e| {
+                let message = shortcut_service_error();
+                format!("{message}: {e}")
+            })?);
         }
-        let manager = self
-            .manager
-            .as_ref()
-            .ok_or("Shortcut service unavailable")?;
+        let manager = self.manager.as_ref().ok_or_else(shortcut_service_error)?;
         let mut added = Vec::new();
         let mut removed = Vec::new();
         for &(key, _) in next.values() {
@@ -81,8 +90,9 @@ impl Integration {
                 continue;
             }
             if let Err(e) = manager.register(key) {
-                manager.unregister_all(&added).map_err(|e| e.to_string())?;
-                return Err(format!("Shortcut unavailable: {key} ({e})"));
+                manager.unregister_all(&added).map_err(rollback_error)?;
+                let message = tr("Shortcut unavailable", "Сочетание клавиш недоступно");
+                return Err(format!("{message}: {key} ({e})"));
             }
             added.push(key);
         }
@@ -91,9 +101,13 @@ impl Integration {
                 continue;
             }
             if let Err(e) = manager.unregister(key) {
-                manager.register_all(&removed).map_err(|e| e.to_string())?;
-                manager.unregister_all(&added).map_err(|e| e.to_string())?;
-                return Err(format!("Cannot release shortcut: {key} ({e})"));
+                manager.register_all(&removed).map_err(rollback_error)?;
+                manager.unregister_all(&added).map_err(rollback_error)?;
+                let message = tr(
+                    "Cannot release shortcut",
+                    "Не удалось освободить сочетание клавиш",
+                );
+                return Err(format!("{message}: {key} ({e})"));
             }
             removed.push(key);
         }
@@ -107,12 +121,31 @@ impl Drop for Integration {
         if let Some(manager) = &self.manager {
             for &(key, _) in self.active.values() {
                 if manager.unregister(key).is_err() {
-                    eprintln!("Could not unregister a global shortcut");
+                    let message = tr(
+                        "Could not unregister a global shortcut",
+                        "Не удалось отменить глобальное сочетание клавиш",
+                    );
+                    eprintln!("{message}");
                 }
             }
         }
         MenuEvent::set_event_handler(None);
     }
+}
+
+fn shortcut_service_error() -> &'static str {
+    tr(
+        "Shortcut service unavailable",
+        "Служба сочетаний клавиш недоступна",
+    )
+}
+
+fn rollback_error(error: impl std::fmt::Display) -> String {
+    let message = tr(
+        "Cannot restore shortcuts",
+        "Не удалось восстановить сочетания клавиш",
+    );
+    format!("{message}: {error}")
 }
 
 /// Native Wayland compositors control window visibility, focus and shortcuts.
@@ -132,16 +165,23 @@ fn shortcuts<'a>(
     for (i, j, shortcut) in commands {
         let key = parse_shortcut(shortcut).map_err(|e| format!("{e}: {shortcut}"))?;
         if keys.insert(key.id, (key, Some((i, j)))).is_some() {
-            return Err(format!("Duplicate shortcut: {shortcut}"));
+            let message = tr("Duplicate shortcut", "Сочетание клавиш уже назначено");
+            return Err(format!("{message}: {shortcut}"));
         }
     }
     Ok(keys)
 }
 
 fn parse_shortcut(value: &str) -> Result<HotKey, String> {
-    let key = value.parse::<HotKey>().map_err(|_| "Invalid shortcut")?;
+    let key = value
+        .parse::<HotKey>()
+        .map_err(|_| tr("Invalid shortcut", "Недопустимое сочетание клавиш"))?;
     if key.mods.is_empty() {
-        return Err("Choose a shortcut with at least one modifier".into());
+        return Err(tr(
+            "Choose a shortcut with at least one modifier",
+            "Добавьте хотя бы одну клавишу-модификатор",
+        )
+        .into());
     }
     Ok(key)
 }
@@ -184,9 +224,9 @@ fn callbacks(sender: &Sender<Control>, keys: Sender<u32>) {
 
 fn tray(_warnings: &mut Vec<String>) -> Result<Tray, Box<dyn std::error::Error>> {
     let menu = Menu::with_items(&[
-        &MenuItem::with_id("show", "Show Ruri", true, None),
-        &MenuItem::with_id("settings", "Settings…", true, None),
-        &MenuItem::with_id("quit", "Quit Ruri", true, None),
+        &MenuItem::with_id("show", tr("Show Ruri", "Показать Ruri"), true, None),
+        &MenuItem::with_id("settings", tr("Settings…", "Настройки…"), true, None),
+        &MenuItem::with_id("quit", tr("Quit Ruri", "Выйти из Ruri"), true, None),
     ])?;
     let builder = TrayIconBuilder::new()
         .with_tooltip("Ruri")
@@ -246,7 +286,13 @@ mod tests {
 
     #[test]
     fn shortcut_conflicts_use_key_identity() {
-        assert!(shortcuts("Alt+Space", [(0, 0, "alt + space")]).is_err());
+        assert_eq!(
+            shortcuts("Alt+Space", [(0, 0, "alt + space")]).unwrap_err(),
+            tr(
+                "Duplicate shortcut: alt + space",
+                "Сочетание клавиш уже назначено: alt + space"
+            )
+        );
         let keys = shortcuts("Alt+Space", [(1, 2, "Ctrl+Shift+K")]).unwrap();
         assert_eq!(
             keys[&parse_shortcut("Shift+Ctrl+K").unwrap().id].1,

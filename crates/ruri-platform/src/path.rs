@@ -1,39 +1,63 @@
+use ruri_protocol::tr;
 use std::path::Path;
+
+fn invalid_path() -> String {
+    tr(
+        "Expected an absolute local path",
+        "Укажите абсолютный путь на локальном диске",
+    )
+    .into()
+}
+
+fn inaccessible(_: std::io::Error) -> &'static str {
+    tr(
+        "The item is missing or inaccessible",
+        "Файл или папка недоступны либо не существуют",
+    )
+}
 
 /// Opens an existing local file or directory, or its parent when revealing.
 /// Run on a blocking worker, following a user action and a host permission check.
 pub fn open_path(path: &Path, reveal: bool) -> Result<(), String> {
     if !local(path) {
-        return Err("Expected an absolute local path".into());
+        return Err(invalid_path());
     }
     let target = if reveal {
         path.parent().unwrap_or(path)
     } else {
         path
     };
-    let target = target
-        .canonicalize()
-        .map_err(|_| "The item is missing or inaccessible")?;
+    let target = target.canonicalize().map_err(inaccessible)?;
     if !local(&target) {
-        return Err("Expected an absolute local path".into());
+        return Err(invalid_path());
     }
-    let metadata = target
-        .metadata()
-        .map_err(|_| "The item is missing or inaccessible")?;
+    let metadata = target.metadata().map_err(inaccessible)?;
     if !(metadata.is_file() || metadata.is_dir()) {
-        return Err("Unsupported file type".into());
+        return Err(tr("Unsupported file type", "Неподдерживаемый тип файла").into());
     }
     #[cfg(target_os = "linux")]
     if let Some(mut command) = desktop_launcher(&target, reveal, metadata.is_file()) {
         return match command.status() {
             Ok(status) if status.success() => Ok(()),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                Err("Install gio to launch desktop applications".into())
-            }
-            _ => Err("Could not launch this application".into()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Err(tr(
+                "Install gio to launch desktop applications",
+                "Для запуска приложений установите gio",
+            )
+            .into()),
+            _ => Err(tr(
+                "Could not launch this application",
+                "Не удалось запустить приложение",
+            )
+            .into()),
         };
     }
-    open::that(target).map_err(|_| "The system could not open this item".into())
+    open::that(target).map_err(|_| {
+        tr(
+            "The system could not open this item",
+            "Не удалось открыть файл или папку",
+        )
+        .into()
+    })
 }
 
 #[cfg(any(target_os = "linux", all(test, unix)))]

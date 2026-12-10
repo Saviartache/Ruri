@@ -3,13 +3,34 @@ use iced::Fill;
 use iced::keyboard::{Key, key::Named};
 use iced::widget::{column, container, text};
 use ruri_core::session::Page;
-use ruri_protocol::{Field, Kind, Settings, View};
+use ruri_protocol::{Field, Kind, Manifest, Settings, View};
 use uikit::control::{self, CONTROL_HEIGHT};
 use uikit::layout::{Sizable, gap};
 use uikit::tokens::type_scale;
 use uikit::widgets::{Checkbox, Select, TextEditor, TextInput, Toggle};
 
 const EDITOR_HEIGHT: f32 = 122.0;
+
+#[derive(Clone, Copy, PartialEq)]
+pub(super) struct SelectOption<'a> {
+    pub(super) value: &'a str,
+    label: &'a str,
+}
+
+impl<'a> SelectOption<'a> {
+    pub(super) fn new(value: &'a str, manifest: Option<&'a Manifest>) -> Self {
+        Self {
+            value,
+            label: manifest.map_or(value, |m| m.option_label(value)),
+        }
+    }
+}
+
+impl std::fmt::Display for SelectOption<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.label)
+    }
+}
 
 pub(super) fn height(kind: &Kind) -> f32 {
     let input = match kind {
@@ -48,7 +69,8 @@ pub(super) fn invalid_field(fields: &[Field], values: &Settings) -> Option<(usiz
             _ => true,
         };
         if !valid || value.len() > 64 * 1024 {
-            return Some((index, format!("Check the value of {}", field.title)));
+            let message = tr("Check the value of", "Проверьте значение поля");
+            return Some((index, format!("{message} {}", field.title)));
         }
     }
     None
@@ -59,12 +81,13 @@ pub(super) fn field<'a>(
     key: String,
     values: &'a Settings,
     editors: &'a Editors,
+    manifest: Option<&'a Manifest>,
 ) -> Element<'a> {
     let label = text(&descriptor.title)
         .size(type_scale::LEAD)
         .line_height(control::line_height())
         .wrapping(text::Wrapping::WordOrGlyph);
-    let control = input(descriptor, key, values, editors);
+    let control = input(descriptor, key, values, editors, manifest);
     column![label, control].width(Fill).spacing(gap::XS).into()
 }
 
@@ -73,6 +96,7 @@ pub(super) fn input<'a>(
     key: String,
     values: &'a Settings,
     editors: &'a Editors,
+    manifest: Option<&'a Manifest>,
 ) -> Element<'a> {
     let value = values.get(&descriptor.id).unwrap_or(&descriptor.default);
     let change = {
@@ -90,12 +114,15 @@ pub(super) fn input<'a>(
                 .center_y(CONTROL_HEIGHT)
                 .into()
         }
-        Kind::Select(options) => Select::new(
-            options.iter(),
-            options.iter().find(|o| *o == value),
-            move |selected| change(selected.clone()),
-        )
-        .into(),
+        Kind::Select(options) => {
+            let option = |v: &'a String| SelectOption::new(v, manifest);
+            Select::new(
+                options.iter().map(option),
+                options.iter().find(|o| *o == value).map(option),
+                move |selected| change(selected.value.to_owned()),
+            )
+            .into()
+        }
         Kind::Multiline if editors.contains_key(&key) => TextEditor::new(&editors[&key])
             .id(key.clone())
             .key_binding(editor_binding)
