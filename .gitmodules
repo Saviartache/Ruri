@@ -1,0 +1,4 @@
+[submodule "vendor/rust-ui-kit"]
+	path = vendor/rust-ui-kit
+	url = git@github.com:Saviartache/rust-iced-ui.git
+	branch = main
