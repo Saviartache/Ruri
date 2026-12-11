@@ -81,3 +81,26 @@ fn schedule_sorts_filters_and_reuses_ids_for_unchanged_files() {
     assert_eq!(schedule.resolve(&id).unwrap().location, "Room 8");
     assert!(schedule.resolve("invalid").is_err());
 }
+
+#[test]
+fn meeting_prompt_is_only_due_during_the_first_minute_and_once() {
+    use crate::{Schedule, reminders::due};
+    use ruri_plugin_sdk::Settings;
+    use std::sync::Mutex;
+
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/calendar/schedule.ics");
+    let settings = Settings::from([("sources".into(), path.into())]);
+    let schedule = Mutex::new(Schedule::new(settings));
+    let at = "2026-12-10T13:30:00Z"
+        .parse::<jiff::Timestamp>()
+        .unwrap()
+        .as_second();
+    assert!(due(&schedule, 0, at - 1).is_none());
+    let (start, _, name, host) = due(&schedule, 0, at).unwrap();
+    assert_eq!(name, "Follow-up");
+    assert_eq!(host, "meet.google.com");
+    assert_eq!(start, at);
+    assert!(due(&schedule, start, at + 1).is_none());
+    assert!(due(&schedule, 0, at + 59).is_some());
+    assert!(due(&schedule, 0, at + 60).is_none());
+}

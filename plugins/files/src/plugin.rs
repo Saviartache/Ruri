@@ -80,6 +80,10 @@ impl State {
                     "Это приложение больше недоступно",
                 ))
             })?;
+            #[cfg(target_os = "linux")]
+            if call.action_id == "open" {
+                return ruri_app_catalog::launch(path);
+            }
             if call.action_id == "copy" {
                 return Ok(Outcome::HostOperation(HostOperation::Copy(
                     path.display().to_string(),

@@ -27,6 +27,15 @@ impl Draft {
         }
         if !m.commands.is_empty() {
             let mut actions = column![heading(tr("Commands", "Команды"))].spacing(gap::SM);
+            if ruri_platform::wayland() {
+                actions = actions.push(
+                    label(tr(
+                        "Hotkeys apply to X11 sessions. Use aliases in Wayland.",
+                        "Горячие клавиши работают в X11. В Wayland используйте псевдонимы.",
+                    ))
+                    .style(text::secondary),
+                );
+            }
             for (j, command) in m.commands.iter().enumerate() {
                 let b = &command.binding;
                 let run = (p.enabled && !b.disabled).then(|| msg(Change::Command(i, j)));

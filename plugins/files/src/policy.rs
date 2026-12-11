@@ -4,9 +4,15 @@ use std::path::{Path, PathBuf};
 
 mod filters;
 mod sources;
+#[cfg(unix)]
+mod unix;
 #[cfg(windows)]
 mod windows;
 pub(crate) use filters::{Filters, ignore_file};
+#[cfg(unix)]
+use unix as volume;
+#[cfg(windows)]
+use windows as volume;
 
 pub(crate) struct Policy {
     pub roots: Vec<PathBuf>,
@@ -84,7 +90,7 @@ impl Policy {
     pub fn cache_key(&self) -> String {
         // Native path bytes distinguish non-Unicode names that display identically.
         let mut key = format!(
-            "v3:{}:{}:{}:{}:",
+            "v4:{}:{}:{}:{}:",
             self.hidden, self.ignore_files, self.content, self.external
         );
         for root in &self.roots {
@@ -151,10 +157,16 @@ impl Policy {
             .take_while(|part| part.starts_with(root))
             .collect::<Vec<_>>();
         let mut filters = Filters::new(self, root);
+        #[cfg(unix)]
+        let mut device = None;
         parents.into_iter().rev().all(|part| {
             let Ok(meta) = part.symlink_metadata() else {
                 return false;
             };
+            #[cfg(unix)]
+            if !self.accept_metadata(&meta, &mut device) {
+                return false;
+            }
             #[cfg(windows)]
             {
                 use std::os::windows::fs::MetadataExt;
@@ -169,8 +181,7 @@ impl Policy {
     }
 
     pub fn check_space(&self) -> rusqlite::Result<()> {
-        #[cfg(windows)]
-        if self.guard_space && !windows::enough_space(&self.project) {
+        if self.guard_space && !volume::enough_space(&self.project) {
             return Err(rusqlite::Error::InvalidQuery);
         }
         Ok(())

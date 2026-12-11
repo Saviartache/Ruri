@@ -40,7 +40,6 @@ enum Message {
         mpsc::Sender<u32>,
     ),
     Shortcut(u32),
-    #[cfg(windows)]
     Paste(search::Paste),
     Control(Control),
     PlatformError(String),
@@ -80,7 +79,6 @@ struct App {
     integration: Option<Integration>,
     startup: Control,
     window: shell::Window,
-    #[cfg(windows)]
     target: Option<ruri_platform::Target>,
     engine: mpsc::Sender<Instruction>,
     receiver: Option<mpsc::Receiver<Instruction>>,
@@ -142,7 +140,6 @@ impl App {
             integration: None,
             startup: Control::Background,
             window: shell::Window::default(),
-            #[cfg(windows)]
             target: None,
             engine,
             receiver: Some(receiver),
@@ -209,7 +206,6 @@ impl App {
         match message {
             Message::Start(input, output, keys) => return self.start(input, output, keys),
             Message::Shortcut(id) => return self.shortcut(id),
-            #[cfg(windows)]
             Message::Paste(paste) => return paste.update(self),
             Message::Control(control) => return self.control(control),
             Message::PlatformError(error) => {

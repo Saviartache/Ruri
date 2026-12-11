@@ -4,7 +4,10 @@ use std::path::PathBuf;
 
 const LIMIT: usize = 8 * 1024 * 1024;
 
-/// Per-user Windows data. Files sit outside the synchronized Documents tree.
+#[cfg(unix)]
+mod unix;
+
+/// Per-user data outside the synchronized Documents tree.
 #[derive(Clone, Copy)]
 pub enum PrivateFile {
     Calculator,
@@ -24,9 +27,6 @@ impl PrivateFile {
     }
 
     fn path(self) -> io::Result<PathBuf> {
-        if !cfg!(windows) {
-            return Err(ErrorKind::Unsupported.into());
-        }
         let local = dirs::data_local_dir()
             .filter(|p| p.is_absolute())
             .ok_or(ErrorKind::NotFound)?;
@@ -55,7 +55,13 @@ impl PrivateFile {
         let path = self.path()?;
         let bytes = self.crypt(data, true)?;
         let tmp = path.with_extension(format!("{}.tmp", std::process::id()));
-        let mut file = File::options().create_new(true).write(true).open(&tmp)?;
+        let mut options = File::options();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut file = options.create_new(true).write(true).open(&tmp)?;
         let result = (|| {
             file.write_all(&bytes)?;
             file.sync_all()?;
@@ -68,9 +74,13 @@ impl PrivateFile {
         result
     }
 
-    #[cfg(not(windows))]
-    fn crypt(self, _: &[u8], _: bool) -> io::Result<Vec<u8>> {
-        Err(ErrorKind::Unsupported.into())
+    #[cfg(unix)]
+    fn crypt(self, data: &[u8], protect: bool) -> io::Result<Vec<u8>> {
+        let dir = dirs::config_local_dir()
+            .filter(|p| p.is_absolute())
+            .ok_or(ErrorKind::NotFound)?;
+        let key = super::prepare(&dir)?.join("private-v1.key");
+        unix::crypt(&key, self.name(), data, protect)
     }
 
     #[cfg(windows)]

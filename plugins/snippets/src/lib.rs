@@ -1,4 +1,4 @@
-//! Windows text snippets.
+//! Local text snippets.
 mod forms;
 mod library;
 mod transfer;
@@ -145,7 +145,7 @@ impl Plugin for Snippets {
     async fn shutdown(&self) {}
 }
 
-/// Serve a single isolated Windows DLL worker.
+/// Serve a single isolated worker.
 pub fn run() -> std::io::Result<()> {
     ruri_plugin_sdk::run(Snippets::default())
 }

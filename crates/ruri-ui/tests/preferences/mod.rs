@@ -44,6 +44,28 @@ fn app() -> App {
     app
 }
 
+#[cfg(unix)]
+#[test]
+fn launch_shortcuts_send_only_the_configured_index_without_opening_search() {
+    let mut launcher = plugin("ruri.applications");
+    launcher.settings.insert(
+        "hotkeys".into(),
+        "\nCtrl+Alt+N = /apps/Notes\n\n Ctrl+Alt+M = /apps/Mail".into(),
+    );
+    assert!(!commands::has_shortcuts(std::slice::from_ref(&launcher)));
+    launcher.enabled = true;
+    assert!(commands::has_shortcuts(std::slice::from_ref(&launcher)));
+    let mut app = App::new(PathBuf::new(), Config::default(), vec![launcher]);
+    let _ = app.run_command(0, 2);
+    assert!(app.pending.is_none());
+    let _ = app.run_command(0, 1);
+    let (_, plugin, call) = app.pending.as_ref().unwrap();
+    assert_eq!(plugin, "ruri.applications");
+    assert_eq!(call.action_id, "shortcut.1");
+    assert!(call.values.is_empty());
+    assert!(!app.window.visible);
+}
+
 #[test]
 fn navigation_preserves_plugin_edits_until_cancel() {
     let mut app = app();

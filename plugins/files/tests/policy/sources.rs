@@ -1,6 +1,30 @@
 use super::*;
 use std::fs;
 
+#[cfg(unix)]
+#[test]
+fn unix_external_volumes_and_low_space_guard_are_explicit() {
+    use std::os::unix::fs::MetadataExt;
+    let mount = if cfg!(target_os = "macos") {
+        Path::new("/Volumes/External")
+    } else {
+        Path::new("/run/media/External")
+    };
+    assert!(!super::super::volume::allowed_drive(mount, false));
+    assert!(super::super::volume::allowed_drive(mount, true));
+    let absent = std::env::temp_dir().join(format!("ruri-no-storage-{}", std::process::id()));
+    let mut policy = Policy::new("", "", &absent).unwrap();
+    assert!(policy.check_space().is_ok());
+    policy.guard_space = true;
+    assert!(policy.check_space().is_err());
+    let meta = fs::metadata(std::env::temp_dir()).unwrap();
+    let mut device = Some(meta.dev().wrapping_add(1));
+    policy.hidden = true;
+    assert!(!policy.accept_metadata(&meta, &mut device));
+    policy.external = true;
+    assert!(policy.accept_metadata(&meta, &mut device));
+}
+
 #[test]
 fn automatic_roots_skip_broad_missing_excluded_and_overlapping_folders() {
     let home = std::env::temp_dir().join(format!("ruri-sources-{}", std::process::id()));

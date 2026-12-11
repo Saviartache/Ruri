@@ -15,7 +15,7 @@
   },
   "version": "0.1.0",
   "protocol_version": 1,
-  "entrypoint": { "windows": "ruri-typing.dll" },
+  "entrypoint": { "windows": "ruri-typing.dll", "macos": "ruri-typing", "linux": "ruri-typing" },
   "lifecycle": "idle_timeout",
   "aliases": ["type"],
   "commands": [

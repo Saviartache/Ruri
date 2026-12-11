@@ -49,7 +49,15 @@ impl Integration {
             },
             _sender: sender,
         };
-        if let Err(error) = integration.set_shortcuts(shortcut, []) {
+        if wayland() {
+            warnings.push(
+                tr(
+                    "Wayland: bind ruri --toggle in your compositor",
+                    "Wayland: назначьте сочетание клавиш для ruri --toggle в настройках композитора",
+                )
+                .into(),
+            );
+        } else if let Err(error) = integration.set_shortcuts(shortcut, []) {
             warnings.push(error);
         }
         (integration, warnings)
@@ -67,11 +75,8 @@ impl Integration {
     ) -> Result<(), String> {
         let next = shortcuts(shortcut, commands)?;
         if wayland() {
-            return Err(tr(
-                "Wayland: bind ruri --toggle in your compositor",
-                "Wayland: назначьте сочетание клавиш для ruri --toggle в настройках композитора",
-            )
-            .into());
+            // Validate and retain X11 bindings when editing the same profile in Wayland.
+            return Ok(());
         }
         if self.active == next {
             return Ok(());

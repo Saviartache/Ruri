@@ -99,7 +99,6 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<Catalog, RpcError> {
     Ok(items)
 }
 
-#[cfg(windows)]
 pub(crate) mod storage {
     use super::*;
     use ruri_storage::PrivateFile;

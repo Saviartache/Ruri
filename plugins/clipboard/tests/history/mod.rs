@@ -2,6 +2,29 @@ use crate::history::{History, Options};
 use ruri_plugin_sdk::{HostOperation, Outcome, Settings};
 
 #[test]
+fn rosetta_interpreter_does_not_override_an_excluded_linux_process_name() {
+    use crate::x11_identity::ProcessIdentity;
+    use std::path::Path;
+
+    let options = Options::from(&Settings::from([
+        ("record".into(), "true".into()),
+        ("exclude".into(), "ruri-excluded".into()),
+    ]));
+    let interpreter = Some(Path::new("/media/rosetta/rosetta"));
+    let identity = |exe, comm| ProcessIdentity::from_proc(&options, exe, Some(comm));
+
+    assert_eq!(
+        identity(interpreter, "xclip\n"),
+        ProcessIdentity::Identified
+    );
+    assert_eq!(
+        identity(interpreter, "ruri-excluded\n"),
+        ProcessIdentity::Excluded
+    );
+    assert_eq!(identity(None, "xclip\n"), ProcessIdentity::Unknown);
+}
+
+#[test]
 fn recording_is_opt_in_and_excludes_ruri_and_password_managers() {
     let m: ruri_plugin_sdk::Manifest =
         serde_json::from_str(include_str!("../../manifest.json")).unwrap();
@@ -13,6 +36,12 @@ fn recording_is_opt_in_and_excludes_ruri_and_password_managers() {
     assert!(options.allows("notepad.exe"));
     assert!(!options.allows("KeePassXC.EXE"));
     assert!(!options.allows("Ruri.exe"));
+    assert!(!options.allows("Ruri"));
+    assert!(!options.allows("app.ruri.search"));
+    assert!(!options.allows("keepassxc"));
+    assert!(!options.allows("1Password"));
+    assert!(!options.allows("com.apple.Passwords"));
+    assert!(options.allows("TextEdit"));
     assert!(!options.allows(""));
 }
 

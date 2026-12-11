@@ -67,6 +67,8 @@ impl Index {
             .follow_links(false)
             .follow_root_links(false)
             .into_iter();
+        #[cfg(unix)]
+        let mut device = None;
         while let Some(entry) = walker.next() {
             if stop.load(Ordering::Relaxed) {
                 return Ok(skipped);
@@ -78,14 +80,22 @@ impl Index {
             if !entry.file_type().is_file() && !entry.file_type().is_dir() {
                 continue;
             }
-            let Ok(meta) = entry.metadata() else {
+            #[cfg(unix)]
+            let metadata = entry.path().symlink_metadata();
+            #[cfg(windows)]
+            let metadata = entry.metadata();
+            let Ok(meta) = metadata else {
                 skipped += 1;
                 if entry.file_type().is_dir() {
                     walker.skip_current_dir();
                 }
                 continue;
             };
-            let mut included = policy.included(entry.path());
+            let mut included = (meta.is_file() || meta.is_dir()) && policy.included(entry.path());
+            #[cfg(unix)]
+            {
+                included &= policy.accept_metadata(&meta, &mut device);
+            }
             #[cfg(windows)]
             {
                 use walkdir::os::windows::MetadataExt;

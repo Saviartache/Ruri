@@ -85,7 +85,7 @@ pub(crate) fn item<'a>(
     let mut title = line(&item.title).size(type_scale::TITLE).style(text::base);
     if plugin == "ruri.emoji" && item.id == item.title {
         title = title
-            .font(iced::Font::with_name("Segoe UI Emoji"))
+            .font(iced::Font::with_name(emoji::FONT))
             .shaping(text::Shaping::Advanced)
             .size(22);
     }

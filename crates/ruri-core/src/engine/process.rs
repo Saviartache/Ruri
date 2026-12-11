@@ -80,8 +80,18 @@ fn launch(plugin: &Plugin) -> Result<Child, Fault> {
         "ProgramData",
         "SystemRoot",
         "XDG_DATA_HOME",
+        "XDG_DATA_DIRS",
         "XDG_CONFIG_HOME",
         "XDG_CACHE_HOME",
+        "XDG_RUNTIME_DIR",
+        "XDG_CURRENT_DESKTOP",
+        "XDG_SESSION_TYPE",
+        "DBUS_SESSION_BUS_ADDRESS",
+        "DISPLAY",
+        "XAUTHORITY",
+        "WAYLAND_DISPLAY",
+        "SWAYSOCK",
+        "PULSE_SERVER",
         "LANG",
         "TMPDIR",
         "TEMP",
@@ -91,6 +101,13 @@ fn launch(plugin: &Plugin) -> Result<Child, Fault> {
         if let Some(value) = std::env::var_os(key) {
             command.env(key, value);
         }
+    }
+    // WAYLAND_SOCKET is a descriptor number, not an inheritable display name.
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("WAYLAND_SOCKET").is_some()
+        || std::env::var("XDG_SESSION_TYPE").is_ok_and(|s| s.eq_ignore_ascii_case("wayland"))
+    {
+        command.env("XDG_SESSION_TYPE", "wayland");
     }
     #[cfg(windows)]
     command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW

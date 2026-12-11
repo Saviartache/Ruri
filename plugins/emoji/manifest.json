@@ -21,7 +21,7 @@
   },
   "version": "0.1.0",
   "protocol_version": 1,
-  "entrypoint": { "windows": "ruri-emoji.dll" },
+  "entrypoint": { "windows": "ruri-emoji.dll", "macos": "ruri-emoji", "linux": "ruri-emoji" },
   "lifecycle": "idle_timeout",
   "aliases": ["emoji", "symbol"],
   "permissions": ["host.clipboard.write", "host.paste"],

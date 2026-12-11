@@ -199,10 +199,13 @@ impl Config {
             }
         }
         let bundled_files = bundled && manifest.id == "ruri.files";
-        if bundled_files && !cfg!(windows) {
+        if bundled && manifest.id == "ruri.system" && !cfg!(windows) {
             manifest
-                .settings
-                .retain(|f| !matches!(f.id.as_str(), "external" | "guard_space"));
+                .commands
+                .retain(|c| !matches!(c.id.as_str(), "clipboard" | "snap_layouts"));
+        }
+        if bundled && manifest.id == "ruri.clipboard" && !cfg!(target_os = "linux") {
+            manifest.settings.retain(|f| f.id != "wayland");
         }
         let pref = self.plugins.get(&manifest.id).filter(|p| {
             // Moving a trusted bundle must not re-enable disabled sources or drop exclusions.
@@ -254,10 +257,45 @@ pub fn discover(
     bundled: &[(&Path, &[u8])],
     user: &Path,
 ) -> (Vec<Plugin>, Vec<String>) {
-    let installed = bundled
+    let mut installed: Vec<_> = bundled
         .iter()
-        .map(|(dir, bytes)| config.resolve(dir, bytes, true, None));
+        .map(|(dir, bytes)| config.resolve(dir, bytes, true, None))
+        .collect();
+    migrate_applications(config, installed.iter_mut().filter_map(|p| p.as_mut().ok()));
     collect_plugins(config, installed, user)
+}
+
+fn migrate_applications<'a>(config: &Config, plugins: impl Iterator<Item = &'a mut Plugin>) {
+    let mut files = None;
+    let mut apps = None;
+    for plugin in plugins {
+        match plugin.manifest.id.as_str() {
+            "ruri.files" => files = Some(plugin),
+            "ruri.applications" => apps = Some(plugin),
+            _ => {}
+        }
+    }
+    let (Some(files), Some(apps)) = (files, apps) else {
+        return;
+    };
+    if !config.plugins.contains_key("ruri.applications") && apps.enabled {
+        apps.enabled = files.enabled
+            && files
+                .settings
+                .get("applications")
+                .is_some_and(|s| s == "true");
+        apps.global = files.global;
+        if let Some(exclusions) = files.settings.get("exclusions") {
+            apps.settings
+                .insert("exclusions".into(), exclusions.clone());
+        }
+    }
+    files.manifest.settings.retain(|f| f.id != "applications");
+    files.manifest.description = ruri_protocol::tr(
+        "Search indexed files and folders",
+        "Поиск по проиндексированным файлам и папкам",
+    )
+    .into();
 }
 
 fn collect_plugins(

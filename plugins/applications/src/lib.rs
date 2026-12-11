@@ -1,8 +1,10 @@
-//! Windows application launcher.
+//! Application launcher.
 mod settings;
 #[cfg(test)]
 #[path = "../tests/settings/mod.rs"]
 mod tests;
+#[cfg(unix)]
+mod unix;
 #[cfg(windows)]
 mod windows;
 
@@ -15,10 +17,18 @@ use ruri_plugin_sdk::{
 use settings::Options;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+#[cfg(unix)]
+use unix::Service;
+#[cfg(windows)]
+use windows::Service;
 
+#[cfg(not(target_os = "macos"))]
 pub fn run() -> std::io::Result<()> {
     ruri_plugin_sdk::run(Launcher::default())
 }
+
+#[cfg(target_os = "macos")]
+pub use unix::macos::run;
 
 ruri_plugin_sdk::export_plugin!(run, "../manifest.json");
 
@@ -30,8 +40,7 @@ struct State {
     apps: Applications,
     dirty: Arc<AtomicBool>,
     watcher: Option<RecommendedWatcher>,
-    #[cfg(windows)]
-    _service: Option<windows::Service>,
+    service: Result<Option<Service>, RpcError>,
 }
 
 impl State {
@@ -47,16 +56,27 @@ impl State {
             Config::default().with_follow_symlinks(false),
         )
         .and_then(|mut watcher| {
+            let mode = if cfg!(target_os = "linux") {
+                RecursiveMode::NonRecursive
+            } else {
+                RecursiveMode::Recursive
+            };
             for root in &options.roots {
-                watcher.watch(root, RecursiveMode::Recursive)?;
+                watcher.watch(root, mode)?;
             }
             Ok(watcher)
         })
         .ok();
         let apps = Applications::collect(options.roots.iter().cloned(), &options.rules);
+        let service = Service::start(&options);
+        // The Windows service also owns shortcut registration. On Unix an
+        // unavailable Auto Quit backend must not disable search or launch.
+        #[cfg(windows)]
+        if let Err(error) = &service {
+            return Err(error.clone());
+        }
         Ok(Self {
-            #[cfg(windows)]
-            _service: windows::Service::start(&options)?,
+            service,
             options,
             apps,
             dirty,
@@ -92,7 +112,16 @@ impl State {
                 ))
             }
             Method::CommandExecute(call) if call.action_id == "auto_quit" => {
+                if let Err(error) = &self.service {
+                    return Err(error.clone());
+                }
                 Ok(Outcome::PushView(rules(&self.options)))
+            }
+            #[cfg(unix)]
+            Method::CommandExecute(call) if call.action_id == "uninstall" => unix::uninstall(),
+            #[cfg(unix)]
+            Method::CommandExecute(call) if call.action_id.starts_with("shortcut.") => {
+                unix::shortcut(&self.options, &call.action_id)
             }
             #[cfg(windows)]
             Method::CommandExecute(call) if call.action_id == "uninstall" => {
@@ -116,6 +145,9 @@ impl State {
                         ))
                     })?;
                 let op = match call.action_id.as_str() {
+                    #[cfg(target_os = "linux")]
+                    "open" => return ruri_app_catalog::launch(path),
+                    #[cfg(not(target_os = "linux"))]
                     "open" => HostOperation::OpenPath(NativePath::from_path(path)),
                     "reveal" => HostOperation::RevealPath(NativePath::from_path(path)),
                     "copy" => HostOperation::Copy(path.display().to_string()),

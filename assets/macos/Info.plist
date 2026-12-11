@@ -14,5 +14,7 @@
     <string>APPL</string>
     <key>NSHighResolutionCapable</key>
     <true/>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>Ruri uses Finder and System Events to run the system and application commands you choose.</string>
 </dict>
 </plist>

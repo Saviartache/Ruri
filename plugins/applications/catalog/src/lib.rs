@@ -1,8 +1,12 @@
-//! Shared launcher catalogue for standalone Files and the Windows Applications worker.
+//! Shared launcher catalogue for standalone Files and the Applications worker.
 use ruri_plugin_sdk::{Action, Icon, SearchResult, tr};
 use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
 
+#[cfg(target_os = "linux")]
+mod desktop;
+#[cfg(target_os = "linux")]
+pub use desktop::{launch, trusted};
 #[cfg(test)]
 #[path = "../tests/applications/mod.rs"]
 mod tests;
@@ -21,6 +25,7 @@ fn candidates() -> impl Iterator<Item = PathBuf> {
     [
         PathBuf::from("/Applications"),
         "/System/Applications".into(),
+        "/System/Library/CoreServices/Applications".into(),
     ]
     .into_iter()
     .chain(dirs::home_dir().map(|home| home.join("Applications")))
@@ -42,22 +47,35 @@ fn candidates() -> impl Iterator<Item = PathBuf> {
     .map(|root| root.join(r"Microsoft\Windows\Start Menu\Programs"))
 }
 
-#[cfg(not(any(windows, target_os = "macos")))]
+#[cfg(target_os = "linux")]
 fn candidates() -> impl Iterator<Item = PathBuf> {
-    ["/usr/local/share/applications", "/usr/share/applications"]
+    let data = std::env::var_os("XDG_DATA_DIRS")
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| "/usr/local/share:/usr/share".into());
+    let system: Vec<_> = std::env::split_paths(&data).take(24).collect();
+    dirs::data_dir()
         .into_iter()
-        .map(PathBuf::from)
+        .chain(system)
+        .map(|dir| dir.join("applications"))
 }
 
 pub fn roots() -> Vec<PathBuf> {
-    candidates()
-        .filter(|root| root.is_absolute() && root.ancestors().all(|p| regular(p, true)))
-        .collect()
+    let mut roots = Vec::new();
+    for root in candidates() {
+        if valid_path(&root, true) && !roots.contains(&root) {
+            roots.push(root);
+        }
+    }
+    roots
 }
 
 struct App {
     path: PathBuf,
     folded: String,
+    #[cfg(target_os = "linux")]
+    title: String,
+    #[cfg(target_os = "linux")]
+    desktop_id: String,
 }
 
 #[derive(Default)]
@@ -70,8 +88,10 @@ impl Applications {
 
     pub fn collect(roots: impl IntoIterator<Item = PathBuf>, rules: &[String]) -> Self {
         let mut apps = Vec::new();
+        #[cfg(target_os = "linux")]
+        let mut seen = std::collections::HashSet::new();
         for root in roots {
-            if !root.is_absolute() || !root.ancestors().all(|p| regular(p, true)) {
+            if !valid_path(&root, true) {
                 continue;
             }
             let mut walker = WalkDir::new(root)
@@ -106,12 +126,22 @@ impl Applications {
                 {
                     continue;
                 }
+                #[cfg(target_os = "linux")]
+                if !seen.insert(entry.file_name().to_owned()) {
+                    continue;
+                }
+                #[cfg(target_os = "linux")]
+                let Some(title) = desktop::title(path) else {
+                    continue;
+                };
+                #[cfg(not(target_os = "linux"))]
+                let title = path.file_stem().unwrap_or_default().to_string_lossy();
                 apps.push(App {
-                    folded: path
-                        .file_stem()
-                        .unwrap_or_default()
-                        .to_string_lossy()
-                        .to_lowercase(),
+                    folded: title.to_lowercase(),
+                    #[cfg(target_os = "linux")]
+                    title,
+                    #[cfg(target_os = "linux")]
+                    desktop_id: name.trim_end_matches(".desktop").to_owned(),
                     path: entry.into_path(),
                 });
             }
@@ -133,10 +163,13 @@ impl Applications {
         let prefix = self.0[start..]
             .iter()
             .take_while(|app| app.folded.starts_with(&term));
-        let other = self
-            .0
-            .iter()
-            .filter(|app| app.folded.find(&term).is_some_and(|i| i > 0));
+        let other = self.0.iter().filter(|app| match app.folded.find(&term) {
+            Some(offset) => offset > 0,
+            #[cfg(target_os = "linux")]
+            None => app.desktop_id.contains(&term),
+            #[cfg(not(target_os = "linux"))]
+            None => false,
+        });
         prefix
             .chain(other)
             .take(limit.min(100))
@@ -173,6 +206,9 @@ impl Applications {
 
 pub fn valid_path(path: &Path, directory: bool) -> bool {
     path.is_absolute()
+        && !path
+            .components()
+            .any(|c| c == std::path::Component::ParentDir)
         && path.ancestors().skip(1).all(|p| regular(p, true))
         && regular(path, directory)
 }
@@ -220,6 +256,9 @@ impl App {
         let path = self.path.display();
         SearchResult {
             id: format!("app:{path}"),
+            #[cfg(target_os = "linux")]
+            title: self.title.clone(),
+            #[cfg(not(target_os = "linux"))]
             title: self
                 .path
                 .file_stem()

@@ -22,7 +22,7 @@
   },
   "version": "0.1.0",
   "protocol_version": 1,
-  "entrypoint": { "windows": "ruri-snippets.dll" },
+  "entrypoint": { "windows": "ruri-snippets.dll", "macos": "ruri-snippets", "linux": "ruri-snippets" },
   "lifecycle": "on_demand",
   "global_search": true,
   "aliases": ["snip", "snippets"],

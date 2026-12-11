@@ -5,8 +5,12 @@ mod instance;
 mod integration;
 #[cfg(windows)]
 mod paste;
+#[cfg(unix)]
+#[path = "paste_unix.rs"]
+mod paste;
 mod path;
-#[cfg(windows)]
+#[cfg(unix)]
+mod unix_target;
 pub use paste::Target;
 #[cfg(windows)]
 mod plugin_host;

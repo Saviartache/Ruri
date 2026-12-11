@@ -57,10 +57,10 @@ fn local(path: &Path) -> bool {
             .any(|c| c == std::path::Component::ParentDir)
 }
 
-fn executable(value: &str, rules: &[String]) -> Result<PathBuf, RpcError> {
-    if let Some(path) = ruri_storage::import_path(value, "exe")
-        && local(path)
-        && ruri_app_catalog::valid_path(path, false)
+pub(super) fn executable(value: &str, rules: &[String]) -> Result<PathBuf, RpcError> {
+    let path = Path::new(value);
+    if local(path)
+        && valid_executable(path, value)
         && !path
             .iter()
             .any(|name| ruri_app_catalog::excluded(&name.to_string_lossy().to_lowercase(), rules))
@@ -68,9 +68,45 @@ fn executable(value: &str, rules: &[String]) -> Result<PathBuf, RpcError> {
         return Ok(path.to_owned());
     }
     Err(RpcError::new(tr(
-        "Choose an existing local .exe outside excluded folders",
-        "Выберите существующий локальный файл .exe вне исключённых папок",
+        "Choose a local application outside excluded folders (.exe, .app or Linux executable)",
+        "Выберите локальное приложение вне исключённых папок (.exe, .app или файл запуска Linux)",
     )))
+}
+
+#[cfg(not(target_os = "linux"))]
+fn valid_executable(path: &Path, value: &str) -> bool {
+    let bundle = cfg!(target_os = "macos");
+    ruri_storage::import_path(value, if bundle { "app" } else { "exe" }).is_some()
+        && ruri_app_catalog::valid_path(path, bundle)
+}
+
+#[cfg(target_os = "linux")]
+fn valid_executable(path: &Path, _: &str) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    ruri_app_catalog::valid_path(path, false)
+        && ruri_app_catalog::trusted(path)
+        && path.metadata().is_ok_and(|m| m.mode() & 0o111 != 0)
+}
+
+fn protected(path: &Path) -> bool {
+    let name = path.file_name().unwrap_or_default();
+    [
+        "explorer.exe",
+        "ruri.exe",
+        "dwm.exe",
+        "sihost.exe",
+        "Finder.app",
+        "Dock.app",
+        "SystemUIServer.app",
+        "Ruri.app",
+        "ruri",
+        "gnome-shell",
+        "plasmashell",
+        "xfdesktop",
+        "cinnamon",
+    ]
+    .iter()
+    .any(|blocked| name.eq_ignore_ascii_case(blocked))
 }
 
 impl Options {
@@ -121,27 +157,20 @@ impl Options {
         let minutes = if settings.get("auto_quit").is_some_and(|v| v == "true") {
             for value in lines(settings, "executables") {
                 let path = executable(value, &rules)?;
-                let name = path.file_name().unwrap_or_default();
-                if ["explorer.exe", "ruri.exe", "dwm.exe", "sihost.exe"]
-                    .iter()
-                    .any(|blocked| name.eq_ignore_ascii_case(blocked))
-                {
+                if protected(&path) {
                     return Err(RpcError::new(tr(
                         "Auto Quit cannot close the desktop or Ruri",
                         "Автозакрытие недоступно для рабочего стола и Ruri",
                     )));
                 }
-                if !executables
-                    .iter()
-                    .any(|other: &PathBuf| other.as_os_str().eq_ignore_ascii_case(path.as_os_str()))
-                {
+                if !executables.contains(&path) {
                     executables.push(path);
                 }
             }
             if executables.is_empty() {
                 return Err(RpcError::new(tr(
-                    "Choose at least one .exe for Auto Quit",
-                    "Выберите хотя бы один файл .exe для автозакрытия",
+                    "Choose at least one application for Auto Quit",
+                    "Выберите хотя бы одно приложение для автозакрытия",
                 )));
             }
             settings

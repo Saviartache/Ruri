@@ -194,7 +194,6 @@ impl App {
             Control::Settings => self.open_preferences(),
             _ => {}
         }
-        #[cfg(windows)]
         if !self.window.focused {
             self.target = ruri_platform::Target::foreground();
         }

@@ -7,9 +7,24 @@ rust-version.workspace = true
 [lib]
 crate-type = ["rlib", "cdylib"]
 
+[[bin]]
+name = "ruri-system"
+path = "main.rs"
+
 [dependencies]
 ruri-plugin-sdk.workspace = true
 tokio = { workspace = true, features = ["rt"] }
+
+[target.'cfg(unix)'.dependencies]
+tokio = { workspace = true, features = ["process", "time", "io-util"] }
+ruri-windows = { path = "../windows" }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+serde_json.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSEvent", "NSGraphicsContext", "objc2-core-graphics"] }
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "CGEvent", "CGEventTypes", "CGEventSource", "CGRemoteOperation", "objc2"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { workspace = true, features = [

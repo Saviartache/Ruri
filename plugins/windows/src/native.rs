@@ -1,12 +1,24 @@
+#[cfg(windows)]
 mod display;
+#[cfg(unix)]
+mod unix;
+#[cfg(windows)]
 mod window;
 
 use crate::geometry::{Options, Rect};
 use crate::layouts::{Entry, Slot, UNITS};
+#[cfg(windows)]
 use display::{Display, Dpi};
 use ruri_plugin_sdk::{Language, Outcome, RpcError, language, tr};
+#[cfg(unix)]
+pub(crate) use unix::Desktop;
+#[cfg(unix)]
+use unix::History;
+#[cfg(windows)]
 use window::{History, Window};
+#[cfg(windows)]
 use windows_sys::Win32::Foundation::HWND;
+#[cfg(windows)]
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 #[derive(Default)]
@@ -15,12 +27,14 @@ pub(crate) struct Manager {
     history: History,
 }
 
+#[cfg(windows)]
 pub(crate) struct Desktop {
     displays: Vec<Display>,
     _dpi: Dpi,
 }
 
 impl Desktop {
+    #[cfg(windows)]
     pub fn new(manager: &Manager) -> Result<Self, RpcError> {
         let dpi = Dpi::physical_pixels();
         let displays = Display::all(manager.options.taskbar)?;
@@ -30,6 +44,7 @@ impl Desktop {
         })
     }
 
+    #[cfg(windows)]
     fn windows(&self) -> Result<Vec<(String, Window)>, RpcError> {
         let mut handles = Vec::with_capacity(64);
         let data = (&mut handles as *mut Vec<HWND>) as isize;
@@ -68,6 +83,7 @@ impl Desktop {
             .collect())
     }
 
+    #[cfg(windows)]
     fn target(&self, handle: Option<u64>) -> Result<Window, RpcError> {
         Window::read(handle.unwrap_or_default() as HWND, &self.displays)
     }
@@ -144,11 +160,11 @@ impl Desktop {
         let history = &mut manager.history;
         match id {
             "restore" => history.restore(&w)?,
-            "minimize" => w.show(SW_MINIMIZE)?,
+            "minimize" => w.minimize()?,
             "minimize_display" => {
                 for (_, other) in self.windows()? {
                     if other.display == w.display {
-                        other.show(SW_MINIMIZE)?;
+                        other.minimize()?;
                     }
                 }
             }
@@ -181,6 +197,7 @@ impl Desktop {
     }
 }
 
+#[cfg(windows)]
 unsafe extern "system" fn collect(hwnd: HWND, data: isize) -> i32 {
     // EnumWindows calls synchronously, with exclusive access to the caller's vector.
     let handles = unsafe { &mut *(data as *mut Vec<HWND>) };

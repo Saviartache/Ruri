@@ -135,8 +135,8 @@ impl Practice {
             } else {
                 tr("Restart   Ctrl+R", "Заново   Ctrl+R")
             })
-                .hug()
-                .on_press(Message::Practice(Change::Restart))
+            .hug()
+            .on_press(Message::Practice(Change::Restart))
         ]
         .align_y(Center);
         let muted = if dark {

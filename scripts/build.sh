@@ -11,7 +11,7 @@ for tool in cargo "$CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER" upx zip unzip; do
     command -v "$tool" >/dev/null || { printf 'Missing tool: %s\n' "$tool" >&2; exit 1; }
 done
 
-source scripts/windows-plugins.sh
+source scripts/plugins.sh
 cargo build --release --target "$target" --locked --target-dir "$target_dir" \
     -p ruri-desktop "${packages[@]}" --bin ruri --lib
 
@@ -25,7 +25,7 @@ trap 'rm -rf -- "$stage"' EXIT
 # Compress only the executable so each DLL's manifest stays readable before launch.
 upx --best --lzma -o "$stage/ruri.exe" "$release/ruri.exe"
 upx -t "$stage/ruri.exe"
-stage_plugins "$release" "$stage/plugins"
+stage_dlls "$release" "$stage/plugins"
 
 (cd "$stage" && zip -qX "$archive" ruri.exe plugins/*.dll)
 unzip -tq "$stage/$archive"

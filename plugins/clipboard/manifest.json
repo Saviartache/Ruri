@@ -27,7 +27,7 @@
   },
   "version": "0.1.0",
   "protocol_version": 1,
-  "entrypoint": { "windows": "ruri-clipboard.dll" },
+  "entrypoint": { "windows": "ruri-clipboard.dll", "macos": "ruri-clipboard", "linux": "ruri-clipboard" },
   "lifecycle": "persistent",
   "aliases": ["clip", "clipboard"],
   "permissions": ["host.clipboard.write", "host.paste"],
@@ -38,9 +38,10 @@
     { "id": "clear", "title": "Clear Clipboard History", "description": "Remove all recorded items from Ruri", "mode": "action" }
   ],
   "settings": [
-    { "id": "record", "title": "Record copied text · encrypted for this Windows account", "kind": "toggle", "default": "false" },
+    { "id": "record", "title": "Record copied text on this device", "kind": "toggle", "default": "false" },
+    { "id": "wayland", "title": "Wayland only · allow recording without app exclusions", "kind": "toggle", "default": "false" },
     { "id": "retention", "title": "Keep history for", "kind": { "select": ["1 hour", "1 day", "1 week", "1 month"] }, "default": "1 week" },
     { "id": "primary", "title": "Primary action", "kind": { "select": ["Paste", "Copy"] }, "default": "Paste" },
-    { "id": "exclude", "title": "Excluded applications · one executable name per line", "kind": "multiline", "default": "1Password.exe\nKeePass.exe\nKeePassXC.exe\nBitwarden.exe\nDashlane.exe\nProtonPass.exe\nCredentialUIBroker.exe" }
+    { "id": "exclude", "title": "Excluded applications · one name per line", "kind": "multiline", "default": "1Password.exe\nKeePass.exe\nKeePassXC.exe\nBitwarden.exe\nDashlane.exe\nProtonPass.exe\nProton Pass\nCredentialUIBroker.exe\nPasswords\nKeychain Access\ncom.apple.Passwords\ncom.apple.keychainaccess\norg.gnome.seahorse.Application\nkwalletmanager5" }
   ]
 }

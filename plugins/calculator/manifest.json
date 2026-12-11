@@ -18,7 +18,7 @@
   },
   "version": "0.1.0",
   "protocol_version": 1,
-  "entrypoint": { "windows": "ruri-calculator.dll" },
+  "entrypoint": { "windows": "ruri-calculator.dll", "macos": "ruri-calculator", "linux": "ruri-calculator" },
   "lifecycle": "idle_timeout",
   "aliases": ["calc"],
   "global_search": true,

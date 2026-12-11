@@ -3,11 +3,8 @@
 use ruri_core::config::{self, Config, paths};
 use ruri_platform::{Control, acquire};
 
-const FILES: &[u8] = include_bytes!("../../plugins/files/manifest.json");
-
-#[cfg(any(windows, test))]
-const WINDOWS_PLUGINS: &[&[u8]] = &[
-    FILES,
+const PLUGINS: &[&[u8]; 10] = &[
+    include_bytes!("../../plugins/files/manifest.json"),
     include_bytes!("../../plugins/applications/manifest.json"),
     include_bytes!("../../plugins/calculator/manifest.json"),
     include_bytes!("../../plugins/calendar/manifest.json"),
@@ -37,7 +34,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let (settings, _) = paths()?;
             let (config, _) = Config::load(&settings)?;
             ruri_platform::run_plugin_host(path, |file| {
-                config.authorize_library(path, file, WINDOWS_PLUGINS)
+                config.authorize_library(path, file, PLUGINS)
             })?;
             return Ok(());
         }
@@ -60,9 +57,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let dir = exe.parent().ok_or("missing installation directory")?;
     #[cfg(windows)]
     let (plugins, mut warnings) =
-        config::discover_windows(&config, &dir.join("plugins"), WINDOWS_PLUGINS, &user);
+        config::discover_windows(&config, &dir.join("plugins"), PLUGINS, &user);
     #[cfg(not(windows))]
-    let (plugins, mut warnings) = config::discover(&config, &[(dir, FILES)], &user);
+    let (plugins, mut warnings) = config::discover(&config, &PLUGINS.map(|m| (dir, m)), &user);
     warnings.extend(warning);
     ruri_ui::run(instance, command, path, config, plugins, warnings)?;
     Ok(())

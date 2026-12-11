@@ -32,7 +32,7 @@
   },
   "version": "0.1.0",
   "protocol_version": 1,
-  "entrypoint": { "windows": "ruri-system.dll" },
+  "entrypoint": { "windows": "ruri-system.dll", "macos": "ruri-system", "linux": "ruri-system" },
   "lifecycle": "idle_timeout",
   "aliases": ["sys"],
   "commands": [

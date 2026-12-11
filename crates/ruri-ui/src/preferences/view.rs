@@ -59,7 +59,14 @@ impl Draft {
         let config = &self.config;
         let theme = Toggle::new(config.dark).on_toggle(|v| msg(Change::Dark(v)));
         let shortcut = column![
-            label(tr("Global shortcut", "Глобальное сочетание клавиш")),
+            label(if ruri_platform::wayland() {
+                tr(
+                    "X11 shortcut · In Wayland bind ruri --toggle in your compositor",
+                    "Сочетание для X11 · В Wayland назначьте ruri --toggle в композиторе",
+                )
+            } else {
+                tr("Global shortcut", "Глобальное сочетание клавиш")
+            }),
             TextInput::new("Alt+Space", &config.shortcut)
                 .id("settings-shortcut")
                 .on_input(|s| msg(Change::Shortcut(s))),

@@ -23,10 +23,13 @@ fn localized_rules_keep_hotkey_values_and_user_paths_intact() {
 }
 
 #[test]
-fn windows_manifest_and_default_settings_are_safe() {
+fn native_manifest_and_default_settings_are_safe() {
     let manifest: ruri_plugin_sdk::Manifest =
         serde_json::from_slice(include_bytes!("../../manifest.json")).unwrap();
     assert_eq!(manifest.entrypoint["windows"], "ruri-applications.dll");
+    for os in ["linux", "macos"] {
+        assert_eq!(manifest.entrypoint[os], "ruri-applications");
+    }
     assert_eq!(manifest.id, "ruri.applications");
     let settings = manifest
         .settings
@@ -55,16 +58,23 @@ fn malformed_rules_and_unscoped_auto_quit_are_rejected() {
     assert_eq!(options.aliases["code"], "Editor");
 }
 
+#[cfg(not(target_os = "linux"))]
 #[test]
 fn auto_quit_respects_disabled_apps_and_never_targets_the_desktop() {
     let root = std::env::temp_dir().join(format!("ruri-rules-{}", std::process::id()));
     std::fs::create_dir(&root).unwrap();
     #[cfg(unix)]
     let root = root.canonicalize().unwrap();
-    let app = root.join("notes.exe");
-    let shell = root.join("explorer.exe");
-    std::fs::File::create_new(&app).unwrap();
-    std::fs::File::create_new(&shell).unwrap();
+    #[cfg(windows)]
+    let (app, shell) = (root.join("notes.exe"), root.join("explorer.exe"));
+    #[cfg(target_os = "macos")]
+    let (app, shell) = (root.join("Notes.app"), root.join("Finder.app"));
+    for path in [&app, &shell] {
+        #[cfg(windows)]
+        std::fs::File::create_new(path).unwrap();
+        #[cfg(target_os = "macos")]
+        std::fs::create_dir(path).unwrap();
+    }
     let mut settings = Settings::from([
         ("auto_quit".into(), "true".into()),
         ("executables".into(), shell.display().to_string()),
@@ -72,8 +82,27 @@ fn auto_quit_respects_disabled_apps_and_never_targets_the_desktop() {
     assert!(Options::parse(&settings).is_err());
     settings.insert("executables".into(), app.display().to_string());
     let options = Options::parse(&settings).unwrap();
-    assert_eq!(options.executables, [app]);
-    settings.insert("exclusions".into(), "NOTES.exe".into());
+    assert_eq!(options.executables, std::slice::from_ref(&app));
+    settings.insert(
+        "exclusions".into(),
+        app.file_name().unwrap().to_string_lossy().to_uppercase(),
+    );
     assert!(Options::parse(&settings).is_err());
     std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn linux_executables_reject_command_strings_and_exclusions() {
+    let mut settings = Settings::from([
+        ("auto_quit".into(), "true".into()),
+        ("executables".into(), "/usr/bin/true".into()),
+        ("hotkeys".into(), "Ctrl+Alt+N = /usr/bin/true".into()),
+    ]);
+    assert_eq!(Options::parse(&settings).unwrap().shortcuts.len(), 1);
+    settings.insert("exclusions".into(), "true".into());
+    assert!(Options::parse(&settings).is_err());
+    settings.remove("exclusions");
+    settings.insert("executables".into(), "/usr/bin/true --help".into());
+    assert!(Options::parse(&settings).is_err());
 }

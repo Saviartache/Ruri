@@ -12,7 +12,7 @@ foreach ($directory in $documents, $local) {
 }
 $index = Join-Path $documents "$project\files\index-v1.sqlite"
 $root = (Get-Item -LiteralPath "$PSScriptRoot/../..").FullName
-$plugins = @(Get-Content -LiteralPath "$root/scripts/windows-plugins.txt")
+$plugins = @(Get-Content -LiteralPath "$root/scripts/plugins.txt")
 if ($plugins.Count -ne 10 -or ($plugins | Sort-Object -Unique).Count -ne 10) {
     throw 'Expected ten distinct Windows plugins'
 }

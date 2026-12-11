@@ -171,7 +171,6 @@ impl App {
             | Method::ViewPage(v) => v,
             _ => return,
         };
-        #[cfg(windows)]
         if matches!(
             plugin.as_str(),
             "ruri.windows" | "ruri.system" | "ruri.applications"

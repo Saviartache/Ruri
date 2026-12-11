@@ -6,7 +6,8 @@ pub(super) struct Options {
     pub record: bool,
     pub copy: bool,
     pub ttl: u64,
-    #[cfg(any(windows, test))]
+    #[cfg(target_os = "linux")]
+    pub wayland: bool,
     excluded: Vec<String>,
 }
 
@@ -22,22 +23,32 @@ impl From<&Settings> for Options {
                 "1 month" => 30 * 86400,
                 _ => 7 * 86400,
             },
-            #[cfg(any(windows, test))]
+            #[cfg(target_os = "linux")]
+            wayland: value("wayland") == "true",
             excluded: value("exclude")
                 .lines()
-                .map(|s| s.trim().to_lowercase())
+                .map(app_name)
+                .filter(|s| !s.is_empty())
                 .collect(),
         }
     }
 }
 
-#[cfg(any(windows, test))]
+fn app_name(value: &str) -> String {
+    let mut name = value.trim().to_lowercase();
+    if name.ends_with(".exe") || name.ends_with(".app") {
+        name.truncate(name.len() - 4);
+    }
+    name
+}
+
 impl Options {
     pub fn allows(&self, name: &str) -> bool {
+        let name = app_name(name);
         self.record
             && !name.is_empty()
-            && !name.eq_ignore_ascii_case("ruri.exe")
-            && !self.excluded.contains(&name.to_lowercase())
+            && !matches!(name.as_str(), "ruri" | "app.ruri.search")
+            && !self.excluded.contains(&name)
     }
 }
 
@@ -64,7 +75,6 @@ pub(super) struct History {
 }
 
 impl History {
-    #[cfg(any(windows, test))]
     pub fn record(&mut self, text: String, time: u64) -> bool {
         if text.len() > 65536 || text.trim().is_empty() || text.contains('\0') {
             return false;

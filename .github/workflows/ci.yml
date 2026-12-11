@@ -27,7 +27,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev libx11-dev desktop-file-utils
+          sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev libx11-dev desktop-file-utils jq
       - name: Check pinned toolchain
         run: rustup show active-toolchain
       - run: cargo fmt --all -- --check
@@ -44,13 +44,19 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
       - run: cargo build --workspace --release --locked
-      - name: Check native Unix executables
+      - name: Package native Unix executables and verify every worker
         if: runner.os != 'Windows'
         run: |
-          target/release/ruri --version
+          bash scripts/package-unix.sh "$RUNNER_TEMP/ruri-$RUNNER_OS-$RUNNER_ARCH.tar.gz"
           if [[ "$RUNNER_OS" == Linux ]]; then
             desktop-file-validate assets/linux/ruri.desktop
           fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: runner.os != 'Windows'
+        with:
+          path: ${{ runner.temp }}/ruri-${{ runner.os }}-${{ runner.arch }}.tar.gz
+          archive: false
+          if-no-files-found: error
       - name: Package Windows plugins and verify every worker
         if: runner.os == 'Windows'
         shell: pwsh
@@ -59,7 +65,7 @@ jobs:
           $stage = Join-Path $env:RUNNER_TEMP "Ruri build"
           New-Item -ItemType Directory "$stage/plugins" | Out-Null
           Copy-Item target/release/ruri.exe $stage
-          foreach ($plugin in Get-Content scripts/windows-plugins.txt) {
+          foreach ($plugin in Get-Content scripts/plugins.txt) {
             if ($plugin -cnotmatch '^[a-z][a-z0-9_]*$') { throw 'Invalid plugin name' }
             Copy-Item "target/release/ruri_$plugin.dll" "$stage/plugins/ruri-$plugin.dll"
           }

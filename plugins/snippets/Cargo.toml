@@ -7,6 +7,10 @@ rust-version.workspace = true
 [lib]
 crate-type = ["rlib", "cdylib"]
 
+[[bin]]
+name = "ruri-snippets"
+path = "main.rs"
+
 [dependencies]
 ruri-plugin-sdk.workspace = true
 ruri-storage.workspace = true

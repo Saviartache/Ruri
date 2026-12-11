@@ -26,7 +26,7 @@
   },
   "version": "0.1.0",
   "protocol_version": 1,
-  "entrypoint": { "windows": "ruri-applications.dll" },
+  "entrypoint": { "windows": "ruri-applications.dll", "macos": "ruri-applications", "linux": "ruri-applications" },
   "lifecycle": "persistent",
   "global_search": true,
   "aliases": ["app", "apps"],

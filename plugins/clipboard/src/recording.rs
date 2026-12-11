@@ -4,12 +4,20 @@ use ruri_plugin_sdk::{
 };
 use ruri_storage::PrivateFile;
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub(super) struct Recording {
     options: Arc<Options>,
     history: History,
     dirty: bool,
+    replay: Option<(Instant, u64)>,
+}
+
+fn fingerprint(text: &str) -> u64 {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut hash = DefaultHasher::new();
+    text.hash(&mut hash);
+    hash.finish()
 }
 
 fn now() -> Result<u64, RpcError> {
@@ -42,6 +50,7 @@ impl Recording {
             options,
             history,
             dirty: false,
+            replay: None,
         };
         data.expire()?;
         Ok(data)
@@ -64,8 +73,16 @@ impl Recording {
         Ok(())
     }
 
-    #[cfg(windows)]
+    fn is_replay(&mut self, text: &str) -> bool {
+        self.replay.take().is_some_and(|(at, hash)| {
+            at.elapsed() < Duration::from_secs(3) && hash == fingerprint(text)
+        })
+    }
+
     pub fn capture(&mut self, text: String) -> Result<(), RpcError> {
+        if self.is_replay(&text) {
+            return Ok(());
+        }
         let time = now()?;
         if self.history.record(text, time) {
             self.history.expire(time, self.options.ttl);
@@ -92,6 +109,16 @@ impl Recording {
     }
 
     pub fn invoke(&mut self, method: Method) -> Result<Outcome, RpcError> {
+        let result = self.action(method)?;
+        if let Outcome::HostOperation(HostOperation::Copy(text) | HostOperation::Paste(text)) =
+            &result
+        {
+            self.replay = Some((Instant::now(), fingerprint(text)));
+        }
+        Ok(result)
+    }
+
+    fn action(&mut self, method: Method) -> Result<Outcome, RpcError> {
         let (Method::CommandExecute(call) | Method::ActionExecute(call)) = method else {
             return Err(RpcError::new(tr(
                 "Unsupported clipboard operation",
@@ -160,3 +187,7 @@ impl Recording {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/history/replay.rs"]
+mod tests;

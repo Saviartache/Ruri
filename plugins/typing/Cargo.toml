@@ -7,5 +7,9 @@ rust-version.workspace = true
 [lib]
 crate-type = ["rlib", "cdylib"]
 
+[[bin]]
+name = "ruri-typing"
+path = "main.rs"
+
 [dependencies]
 ruri-plugin-sdk.workspace = true

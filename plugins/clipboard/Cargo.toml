@@ -7,12 +7,25 @@ rust-version.workspace = true
 [lib]
 crate-type = ["rlib", "cdylib"]
 
+[[bin]]
+name = "ruri-clipboard"
+path = "main.rs"
+
 [dependencies]
 ruri-plugin-sdk.workspace = true
 ruri-storage.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio = { workspace = true, features = ["rt"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6.5"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSPasteboard", "NSRunningApplication", "NSWorkspace"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSString"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { workspace = true, features = ["event"] }
+x11rb = { version = "0.13.2", features = ["res", "xfixes"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { workspace = true, features = [

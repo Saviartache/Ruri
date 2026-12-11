@@ -2,7 +2,6 @@
 mod actions;
 mod conference;
 mod ics;
-#[cfg(windows)]
 mod reminders;
 mod schedule;
 
@@ -13,7 +12,6 @@ use std::sync::{Arc, Mutex};
 #[derive(Default)]
 struct Calendar {
     schedule: Mutex<Option<Arc<Mutex<Schedule>>>>,
-    #[cfg(windows)]
     prompts: Mutex<Option<tokio::task::JoinHandle<()>>>,
 }
 
@@ -44,13 +42,11 @@ impl Calendar {
 impl Plugin for Calendar {
     async fn initialize(&self, settings: Settings) -> Result<(), RpcError> {
         self.shutdown().await;
-        #[cfg(windows)]
         let prompt = settings.get("prompt").is_some_and(|v| v == "true")
             && settings
                 .get("sources")
                 .is_some_and(|v| !v.trim().is_empty());
         let schedule = Arc::new(Mutex::new(Schedule::new(settings)));
-        #[cfg(windows)]
         if prompt {
             let task = tokio::spawn(reminders::run(schedule.clone()));
             *self.prompts.lock().map_err(|_| unavailable())? = Some(task);
@@ -61,12 +57,25 @@ impl Plugin for Calendar {
 
     async fn search(&self, search: Search, output: Output) -> Result<Outcome, RpcError> {
         let items = self.operation(move |data| data.search(search)).await?;
-        if items.is_empty() {
+        let empty = items.is_empty();
+        if !empty {
+            output.send(items).await?;
+        }
+        #[cfg(target_os = "linux")]
+        if self.prompts.lock().map_err(|_| unavailable())?.is_some() && !reminders::available() {
+            return Ok(Outcome::Notification(
+                tr(
+                    "Meeting prompts require Zenity or KDialog and timeout",
+                    "Для напоминаний нужны Zenity или KDialog с утилитой timeout",
+                )
+                .into(),
+            ));
+        }
+        if empty {
             return Ok(Outcome::Notification(
                 tr("No upcoming events found", "Ближайших событий не найдено").into(),
             ));
         }
-        output.send(items).await?;
         Ok(Outcome::None)
     }
 
@@ -81,7 +90,6 @@ impl Plugin for Calendar {
     }
 
     async fn shutdown(&self) {
-        #[cfg(windows)]
         if let Ok(mut slot) = self.prompts.lock()
             && let Some(task) = slot.take()
         {
@@ -90,7 +98,7 @@ impl Plugin for Calendar {
     }
 }
 
-/// Serve a single isolated Windows DLL worker.
+/// Serve a single isolated calendar worker.
 pub fn run() -> std::io::Result<()> {
     ruri_plugin_sdk::run(Calendar::default())
 }

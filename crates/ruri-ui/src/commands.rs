@@ -10,16 +10,33 @@ pub(super) fn search_prompt(name: &str) -> String {
 }
 
 pub(super) fn needs_previous_focus(plugin: &str, action: &str) -> bool {
-    plugin == "ruri.system" && matches!(action, "clipboard" | "snap_layouts")
+    plugin == "ruri.system"
+        && (matches!(action, "clipboard" | "snap_layouts")
+            || cfg!(unix) && matches!(action, "task_view" | "next_desktop" | "previous_desktop"))
+}
+
+// Unix uses the host event loop. Windows registers these keys in the DLL.
+fn application_shortcuts(plugin: &Plugin) -> impl Iterator<Item = &str> {
+    plugin
+        .settings
+        .get("hotkeys")
+        .filter(|_| cfg!(unix) && plugin.manifest.id == "ruri.applications")
+        .into_iter()
+        .flat_map(|text| text.lines())
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .take(64)
+        .map(|line| line.split_once('=').map_or("", |(key, _)| key.trim()))
 }
 
 pub(super) fn has_shortcuts(plugins: &[Plugin]) -> bool {
     plugins.iter().any(|p| {
         p.enabled
-            && p.manifest
-                .commands
-                .iter()
-                .any(|c| !c.binding.disabled && !c.binding.shortcut.is_empty())
+            && (application_shortcuts(p).next().is_some()
+                || p.manifest
+                    .commands
+                    .iter()
+                    .any(|c| !c.binding.disabled && !c.binding.shortcut.is_empty()))
     })
 }
 
@@ -39,6 +56,11 @@ pub(super) fn register(
                 let b = &c.binding;
                 (!b.disabled && !b.shortcut.is_empty()).then_some((i, j, b.shortcut.as_str()))
             })
+            .chain(
+                application_shortcuts(plugin)
+                    .enumerate()
+                    .map(move |(j, key)| (i, plugin.manifest.commands.len() + j, key)),
+            )
     });
     integration.set_shortcuts(&config.shortcut, keys)
 }
@@ -82,6 +104,20 @@ impl App {
         let Some(p) = self.plugins.get(i).filter(|p| p.enabled) else {
             return Task::none();
         };
+        #[cfg(unix)]
+        if let Some(index) = j.checked_sub(p.manifest.commands.len())
+            && application_shortcuts(p).nth(index).is_some()
+        {
+            self.invoke(
+                p.manifest.id.clone(),
+                Method::CommandExecute(Invocation {
+                    action_id: format!("shortcut.{index}"),
+                    session_id: 1,
+                    ..Invocation::default()
+                }),
+            );
+            return Task::none();
+        }
         let Some(c) = p.manifest.commands.get(j).filter(|c| !c.binding.disabled) else {
             return Task::none();
         };
@@ -123,7 +159,6 @@ impl App {
 
     fn prepare_action(&mut self, plugin: &str, action: &str) -> Task<Message> {
         if matches!(plugin, "ruri.system" | "ruri.windows") {
-            #[cfg(windows)]
             if !self.window.focused {
                 self.target = ruri_platform::Target::foreground();
             }
@@ -142,13 +177,9 @@ impl App {
             return Task::none();
         }
         // A hotkey may have been pressed in another window before the reply arrived.
-        #[cfg(windows)]
         let target = self.target;
         let show = self.control(Control::Show);
-        #[cfg(windows)]
-        {
-            self.target = target;
-        }
+        self.target = target;
         show
     }
 }

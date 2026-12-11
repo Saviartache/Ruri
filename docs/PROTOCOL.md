@@ -61,7 +61,7 @@
 | `config/update` | Объект `{"settings":{"ключ":"значение"}}`. SDK отменяет текущие задачи и повторяет инициализацию. Хост также может перезапустить процесс с новыми настройками |
 | `shutdown` | Без параметров. Освободите ресурсы, ответьте `"none"` и завершите процесс |
 
-Первые четыре метода используют общую структуру `Invocation`. Обязательны `session_id` и `action_id`. Поля `result_id`, `view_id` и `cursor` допускают строку или JSON null. В `values` передаются строковые значения полей. Необязательное поле `target_window` в Windows передаёт числовой дескриптор предыдущего активного окна командам Applications, System Actions и Window Management. Например, плагин может открыть карточку из поисковой выдачи.
+Первые четыре метода используют общую структуру `Invocation`. Обязательны `session_id` и `action_id`. Поля `result_id`, `view_id` и `cursor` допускают строку или JSON null. В `values` передаются строковые значения полей. Необязательное поле `target_window` передаёт командам Applications, System Actions и Window Management идентификатор предыдущего активного окна. В Windows это HWND, в macOS — PID приложения, в X11 — XID окна. В Sway плагин использует историю фокуса композитора.
 
 ```jsonl
 {"jsonrpc":"2.0","id":43,"method":"action/execute","params":{"session_id":1,"action_id":"details","result_id":"r1","view_id":null,"values":{},"cursor":null}}

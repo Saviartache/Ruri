@@ -24,6 +24,11 @@ rustix.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 tray-icon = { workspace = true, features = ["ksni"] }
+x11rb = { version = "0.13.2", features = ["xtest"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "libc", "NSWorkspace", "NSRunningApplication", "NSPasteboard"] }
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "CGEvent", "CGEventTypes", "CGEventSource", "CGRemoteOperation", "libc", "objc2"] }
 
 [target.'cfg(not(target_os = "linux"))'.dependencies]
 tray-icon.workspace = true

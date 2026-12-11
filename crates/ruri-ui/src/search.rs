@@ -2,15 +2,17 @@ use super::*;
 use ruri_core::session::Page;
 use ruri_protocol::{HostOperation, Outcome, Response, View};
 
-#[cfg(windows)]
 mod paste;
-#[cfg(windows)]
 pub(super) use paste::Paste;
 mod refresh;
 pub(super) use refresh::Refresh;
 
 fn first_result() -> Task<Message> {
     operation::snap_to("results", operation::RelativeOffset::START)
+}
+
+fn native(plugin: &str) -> bool {
+    matches!(plugin, "ruri.windows" | "ruri.system" | "ruri.applications")
 }
 
 impl App {
@@ -53,7 +55,7 @@ impl App {
                     let name = self.plugin_name(&plugin);
                     self.notice
                         .show(NeonStatus::Error, format!("{name} · {message}"));
-                    if id != 0 && matches!(plugin.as_str(), "ruri.system" | "ruri.windows") {
+                    if id != 0 && native(&plugin) {
                         return self.show_response();
                     }
                 }
@@ -83,7 +85,7 @@ impl App {
             }
             Response::Failure { id, error } if self.finish(&plugin, id) => {
                 self.notice.show(NeonStatus::Error, error.message);
-                if matches!(plugin.as_str(), "ruri.system" | "ruri.windows") {
+                if native(&plugin) {
                     return self.show_response();
                 }
             }
@@ -125,7 +127,7 @@ impl App {
     fn outcome(&mut self, plugin: String, mut call: Invocation, result: Outcome) -> Task<Message> {
         let replace = matches!(result, Outcome::ReplaceView(_) | Outcome::UpdateView(_));
         let update = matches!(result, Outcome::UpdateView(_));
-        let native_action = matches!(plugin.as_str(), "ruri.windows" | "ruri.system");
+        let native_action = native(&plugin) || (plugin == "ruri.files" && call.action_id == "open");
         match result {
             Outcome::RefreshSearch(text) => {
                 self.editors.clear();
@@ -215,7 +217,6 @@ impl App {
         match op {
             HostOperation::Copy(text) => iced::clipboard::write(text),
             HostOperation::Paste(text) => {
-                #[cfg(windows)]
                 if let Some(target) = self.target.filter(|t| t.handle().is_some()) {
                     return Paste::start(target, self.next_id, text);
                 }

@@ -1,8 +1,10 @@
-//! Windows shell actions run only in response to an explicit command.
+//! Shell actions run only in response to an explicit command.
 use ruri_plugin_sdk::{Method, Outcome, Output, Plugin, RpcError, Search, Settings, tr};
 
 #[cfg(windows)]
 mod native;
+#[cfg(unix)]
+mod unix;
 
 struct System;
 
@@ -15,8 +17,8 @@ ruri_plugin_sdk::export_plugin!(run, "../manifest.json");
 fn warning(command: &str) -> Option<&'static str> {
     match command {
         "logout" => Some(tr(
-            "Sign out of Windows? Save your work first.",
-            "Выйти из Windows? Сначала сохраните результаты работы.",
+            "Sign out? Save your work first.",
+            "Выйти из системы? Сначала сохраните результаты работы.",
         )),
         "empty" => Some(tr(
             "Permanently delete all items in the Recycle Bin?",
@@ -30,7 +32,7 @@ fn warning(command: &str) -> Option<&'static str> {
     }
 }
 
-fn execute(method: Method) -> Result<Outcome, RpcError> {
+async fn execute(method: Method) -> Result<Outcome, RpcError> {
     let call = match method {
         Method::CommandExecute(call) => {
             if let Some(message) = warning(&call.action_id) {
@@ -50,15 +52,20 @@ fn execute(method: Method) -> Result<Outcome, RpcError> {
         }
     };
     #[cfg(windows)]
-    return native::dispatch(&call.action_id, call.target_window);
-    #[cfg(not(windows))]
-    {
-        let _ = call;
-        Err(RpcError::new(tr(
-            "System Actions requires Windows",
-            "Для системных действий требуется Windows",
-        )))
-    }
+    return tokio::task::spawn_blocking(move || {
+        native::dispatch(&call.action_id, call.target_window)
+    })
+    .await
+    .map_err(|_| interrupted())?;
+    #[cfg(unix)]
+    return unix::dispatch(&call.action_id, call.target_window).await;
+}
+
+fn interrupted() -> RpcError {
+    RpcError::new(tr(
+        "System action interrupted",
+        "Системное действие прервано",
+    ))
 }
 
 impl Plugin for System {
@@ -71,14 +78,7 @@ impl Plugin for System {
     }
 
     async fn invoke(&self, method: Method) -> Result<Outcome, RpcError> {
-        tokio::task::spawn_blocking(move || execute(method))
-            .await
-            .map_err(|_| {
-                RpcError::new(tr(
-                    "System action interrupted",
-                    "Системное действие прервано",
-                ))
-            })?
+        execute(method).await
     }
 
     async fn shutdown(&self) {}

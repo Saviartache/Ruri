@@ -113,7 +113,11 @@ impl Window {
         (name != "ruri.exe").then_some(name)
     }
 
-    pub fn show(&self, state: SHOW_WINDOW_CMD) -> Result<(), RpcError> {
+    pub fn minimize(&self) -> Result<(), RpcError> {
+        self.show(SW_MINIMIZE)
+    }
+
+    fn show(&self, state: SHOW_WINDOW_CMD) -> Result<(), RpcError> {
         (unsafe { ShowWindowAsync(self.hwnd, state) } != 0)
             .then_some(())
             .ok_or_else(failed)

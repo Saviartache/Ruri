@@ -86,6 +86,34 @@ fn skips_excluded_entries_hidden_names_and_bundle_internals() {
     assert_eq!(apps.resolve(&results[0].id), Some(public.as_path()));
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn linux_uses_desktop_names_and_skips_hidden_or_non_app_entries() {
+    let root = Fixture::new("desktop");
+    for (name, value) in [
+        ("editor", "Type=Application"),
+        ("hidden", "Hidden=true"),
+        ("helper", "NoDisplay=true"),
+        ("url", "Type=Link"),
+    ] {
+        let file = install(&root.0, name);
+        fs::write(
+            file,
+            format!("[Desktop Entry]\nName=Note Pad\n{value}\n[Desktop Action New]\nName=New"),
+        )
+        .unwrap();
+    }
+    let entries = root.index(&[]);
+    let results = entries.exact("Note Pad", 5);
+    assert_eq!(results.len(), 1);
+    assert!(results[0].id.ends_with("editor.desktop"));
+    assert_eq!(entries.search("editor", 5)[0].title, "Note Pad");
+    let user = Fixture::new("desktop-override");
+    fs::write(install(&user.0, "editor"), "[Desktop Entry]\nHidden=true").unwrap();
+    let combined = Applications::collect([user.0.clone(), root.0.clone()], &[]);
+    assert!(combined.search("editor", 5).is_empty());
+}
+
 #[cfg(unix)]
 #[test]
 fn ignores_links_and_rechecks_application_and_parent_before_launch() {

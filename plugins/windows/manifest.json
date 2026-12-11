@@ -86,7 +86,7 @@
   },
   "version": "0.1.0",
   "protocol_version": 1,
-  "entrypoint": { "windows": "ruri-windows.dll" },
+  "entrypoint": { "windows": "ruri-windows.dll", "macos": "ruri-windows", "linux": "ruri-windows" },
   "lifecycle": "on_demand",
   "permissions": ["host.clipboard.write"],
   "aliases": ["win"],

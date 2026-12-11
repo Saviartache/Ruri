@@ -2,6 +2,13 @@ use super::*;
 use iced::widget::column;
 use uikit::widgets::{Button, Select};
 
+#[cfg(target_os = "macos")]
+pub(super) const FONT: &str = "Apple Color Emoji";
+#[cfg(target_os = "linux")]
+pub(super) const FONT: &str = "Noto Color Emoji";
+#[cfg(windows)]
+pub(super) const FONT: &str = "Segoe UI Emoji";
+
 const GROUPS: [(&str, &str); 11] = [
     ("All categories", "Все категории"),
     ("Smileys & Emotion", "Смайлы и эмоции"),
@@ -87,7 +94,7 @@ impl App {
             for (c, hit) in chunk.iter().enumerate() {
                 let i = r * columns + c;
                 let emoji = text(&hit.item.title)
-                    .font(iced::Font::with_name("Segoe UI Emoji"))
+                    .font(iced::Font::with_name(FONT))
                     .shaping(text::Shaping::Advanced)
                     .size(30);
                 let mut cell = container(emoji).center(Fill);

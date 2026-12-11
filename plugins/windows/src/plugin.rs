@@ -32,12 +32,28 @@ impl Plugin for Windows {
 
     async fn invoke(&self, method: Method) -> Result<Outcome, RpcError> {
         let state = self.0.clone();
+        let needs_display = match &method {
+            Method::CommandExecute(call) => !matches!(
+                call.action_id.as_str(),
+                "create" | "capture" | "import" | "saved" | "export"
+            ),
+            Method::ActionExecute(call) => {
+                call.action_id == "apply"
+                    || matches!(call.view_id.as_deref(), Some("capture" | "move" | "resize"))
+            }
+            _ => false,
+        };
+        #[cfg(target_os = "macos")]
+        let screens = needs_display.then(Desktop::screens).transpose()?;
         tokio::task::spawn_blocking(move || {
             let mut manager = state.lock().map_err(|_| unavailable())?;
-            let desktop = Desktop::new(&manager)?;
+            #[cfg(target_os = "macos")]
+            let desktop = screens.map(|screens| Desktop::new(&manager, screens));
+            #[cfg(not(target_os = "macos"))]
+            let desktop = needs_display.then(|| Desktop::new(&manager)).transpose()?;
             match method {
-                Method::CommandExecute(call) => command(&mut manager, &desktop, call),
-                Method::ActionExecute(call) => action(&mut manager, &desktop, call),
+                Method::CommandExecute(call) => command(&mut manager, desktop.as_ref(), call),
+                Method::ActionExecute(call) => action(&mut manager, desktop.as_ref(), call),
                 _ => Err(RpcError::new(tr(
                     "Unsupported window operation",
                     "Операция с окном не поддерживается",
@@ -58,7 +74,7 @@ impl Plugin for Windows {
 
 fn command(
     manager: &mut Manager,
-    desktop: &Desktop,
+    desktop: Option<&Desktop>,
     call: Invocation,
 ) -> Result<Outcome, RpcError> {
     match call.action_id.as_str() {
@@ -87,13 +103,20 @@ fn command(
             })?;
             Ok(Outcome::HostOperation(HostOperation::Copy(text)))
         }
-        id => desktop.run(manager, call.target_window, id),
+        id => desktop
+            .ok_or_else(unavailable)?
+            .run(manager, call.target_window, id),
     }
 }
 
-fn action(manager: &mut Manager, desktop: &Desktop, call: Invocation) -> Result<Outcome, RpcError> {
+fn action(
+    manager: &mut Manager,
+    desktop: Option<&Desktop>,
+    call: Invocation,
+) -> Result<Outcome, RpcError> {
     let view = call.view_id.as_deref().unwrap_or_default();
     if call.action_id == "submit" && matches!(view, "move" | "resize") {
+        let desktop = desktop.ok_or_else(unavailable)?;
         let rect = forms::manual(desktop, &call)?;
         return desktop.manual(manager, call.target_window, rect);
     }
@@ -104,7 +127,9 @@ fn action(manager: &mut Manager, desktop: &Desktop, call: Invocation) -> Result<
             let entry = items.get(name).ok_or_else(|| {
                 RpcError::new(tr("Entry no longer available", "Запись больше недоступна"))
             })?;
-            return desktop.apply(manager, call.target_window, entry);
+            return desktop
+                .ok_or_else(unavailable)?
+                .apply(manager, call.target_window, entry);
         }
         ("saved", "delete") if items.remove(name).is_some() => {}
         (_, "submit") => layouts::merge(&mut items, forms::read(desktop, view, &call.values)?)?,
