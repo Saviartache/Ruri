@@ -1,4 +1,4 @@
-use super::{Config, File, MANIFEST_LIMIT, Path, Plugin, Read, collect_plugins, io};
+use super::{Config, File, MANIFEST_LIMIT, Path, Plugin, Read, io};
 use ruri_protocol::tr;
 use std::io::{BufReader, Seek, SeekFrom};
 
@@ -63,25 +63,21 @@ fn manifest(mut reader: impl Read + Seek) -> io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-fn resolve_library(
+pub(super) fn resolve_library(
     config: &Config,
     path: &Path,
     file: &File,
-    bundled: &[&[u8]],
-) -> Result<(bool, Plugin), String> {
+    bundled: bool,
+) -> Result<Plugin, String> {
     let name = path
         .file_name()
         .ok_or(tr("Missing plugin filename", "Нет имени файла плагина"))?;
     let dir = path
         .parent()
         .ok_or(tr("Missing plugin directory", "Нет папки плагина"))?;
-    let bytes = manifest(BufReader::new(file)).map_err(|_| {
-        let error = tr("Invalid plugin DLL", "Некорректная DLL плагина");
-        format!("{error}: {}", name.to_string_lossy())
-    })?;
-    let trusted = bundled.contains(&bytes.as_slice());
-    let plugin = config.resolve(dir, &bytes, trusted, Some(name))?;
-    Ok((trusted, plugin))
+    let bytes = manifest(BufReader::new(file))
+        .map_err(|_| tr("Invalid plugin DLL", "Некорректная DLL плагина"))?;
+    config.resolve(dir, &bytes, bundled, Some(name))
 }
 
 impl Config {
@@ -90,84 +86,19 @@ impl Config {
         &self,
         path: &Path,
         file: &File,
-        bundled: &[&[u8]],
+        install: &Path,
     ) -> Result<(), String> {
-        let (_, plugin) = resolve_library(self, path, file, bundled)?;
+        let parent = path.parent();
+        let bundled = parent == Some(install.join("bundled").as_path());
+        if !bundled && parent != Some(install.join("plugins").as_path()) {
+            return Err(tr("Unexpected plugin directory", "Недопустимая папка плагина").into());
+        }
+        let plugin = resolve_library(self, path, file, bundled)?;
         if !plugin.enabled {
             return Err(tr("Plugin is disabled", "Плагин отключён").into());
         }
         Ok(())
     }
-}
-
-fn libraries(
-    config: &Config,
-    dir: &Path,
-    bundled: &[&[u8]],
-) -> io::Result<Vec<Result<Plugin, String>>> {
-    if !dir.symlink_metadata()?.is_dir() {
-        return Err(io::ErrorKind::InvalidInput.into());
-    }
-    let mut entries = dir.read_dir()?.take(65).collect::<io::Result<Vec<_>>>()?;
-    if entries.len() > 64 {
-        let error = tr(
-            "Too many entries in plugins folder",
-            "В папке плагинов слишком много файлов",
-        );
-        return Ok(vec![Err(error.into())]);
-    }
-    entries.sort_by_key(|e| e.file_name());
-    let mut results = Vec::new();
-    for entry in entries {
-        let path = entry.path();
-        if !path
-            .extension()
-            .is_some_and(|s| s.eq_ignore_ascii_case("dll"))
-        {
-            continue;
-        }
-        if !entry.file_type().is_ok_and(|kind| kind.is_file()) {
-            results.push(Err(tr(
-                "Expected a regular plugin DLL",
-                "DLL плагина должна быть обычным файлом",
-            )
-            .into()));
-            continue;
-        }
-        let result = File::open(&path)
-            .map_err(|_| tr("Cannot open plugin DLL", "Не удалось открыть DLL плагина").to_string())
-            .and_then(|file| resolve_library(config, &path, &file, bundled));
-        results.push(result);
-    }
-    let mut trusted = Vec::new();
-    let mut external = Vec::new();
-    for result in results {
-        match result {
-            Ok((true, plugin)) => trusted.push(plugin),
-            other => external.push(other.map(|(_, p)| p)),
-        }
-    }
-    super::migrate_applications(config, trusted.iter_mut());
-    Ok(trusted.into_iter().map(Ok).chain(external).collect())
-}
-
-/// Read DLLs beside the desktop executable, then independent user installations.
-pub fn discover_windows(
-    config: &Config,
-    dir: &Path,
-    bundled: &[&[u8]],
-    user: &Path,
-) -> (Vec<Plugin>, Vec<String>) {
-    let installed = match libraries(config, dir, bundled) {
-        Ok(items) => items,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Vec::new(),
-        Err(_) => vec![Err(tr(
-            "Cannot inspect DLL directory",
-            "Не удалось проверить папку с DLL",
-        )
-        .into())],
-    };
-    collect_plugins(config, installed, user)
 }
 
 #[cfg(test)]

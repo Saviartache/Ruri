@@ -113,8 +113,8 @@ impl App {
             draft.view()
         } else if let Some(page) = self.session.pages.last() {
             self.page_view(page)
-        } else if let Some(columns) = self.emoji_columns() {
-            self.emoji_grid(columns)
+        } else if let Some((columns, labels)) = self.symbol_grid() {
+            self.emoji_grid(columns, labels)
         } else {
             self.results()
         }

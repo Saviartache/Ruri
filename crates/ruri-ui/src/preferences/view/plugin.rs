@@ -104,6 +104,14 @@ fn details(p: &Plugin) -> Card<'_, Message> {
         Permission::RevealPath => tr("Show files in their folder", "Показывать файлы в папке"),
         Permission::ClipboardWrite => tr("Write to clipboard", "Записывать в буфер обмена"),
         Permission::Paste => tr("Paste into previous window", "Вставлять в предыдущее окно"),
+        Permission::ForegroundWindow => tr(
+            "Identify the foreground window",
+            "Получать идентификатор активного окна",
+        ),
+        Permission::ShortcutList => tr(
+            "Register user-defined shortcuts",
+            "Регистрировать заданные пользователем сочетания клавиш",
+        ),
     });
     let permissions = if m.permissions.is_empty() {
         tr("None", "Нет").to_owned()

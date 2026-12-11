@@ -28,9 +28,10 @@
   "protocol_version": 1,
   "entrypoint": { "windows": "ruri-applications.dll", "macos": "ruri-applications", "linux": "ruri-applications" },
   "lifecycle": "persistent",
+  "host": { "icon": "play", "shortcut_list": "hotkeys", "dismiss_actions": ["open", "uninstall"] },
   "global_search": true,
   "aliases": ["app", "apps"],
-  "permissions": ["host.open_path", "host.reveal_path", "host.clipboard.write"],
+  "permissions": ["host.open_path", "host.reveal_path", "host.clipboard.write", "host.foreground_window", "host.shortcut_list"],
   "commands": [
     { "id": "search", "title": "Search Applications", "mode": "search" },
     { "id": "auto_quit", "title": "Manage Auto Quits", "description": "Review automatic closing rules", "mode": "action" },

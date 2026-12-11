@@ -27,6 +27,11 @@ fn manifest_checks_platform_identity_permissions_and_nonsecret_settings() {
         ),
         ("aliases", json!(["Foo", "foo"])),
         ("permissions", json!(["host.shell"])),
+        ("permissions", json!(["host.paste", "host.paste"])),
+        (
+            "entrypoint",
+            json!({"windows":"CON.dll", "macos":"ok", "linux":"ok"}),
+        ),
         (
             "settings",
             json!([{"id":"pw","title":"PW","kind":"password"}]),
@@ -35,6 +40,10 @@ fn manifest_checks_platform_identity_permissions_and_nonsecret_settings() {
             "settings",
             json!([{"id":"choice","title":"Pick","kind":{"select":[]}}]),
         ),
+        (
+            "settings",
+            json!([{"id":"choice","title":"Pick","kind":{"select":["a"]},"default":"b"}]),
+        ),
     ] {
         let mut bad = manifest();
         bad[field] = invalid;
@@ -42,6 +51,74 @@ fn manifest_checks_platform_identity_permissions_and_nonsecret_settings() {
             assert!(value.validate().is_err(), "{field}");
         }
     }
+}
+
+#[test]
+fn host_features_validate_references_permissions_and_user_owned_shortcuts() {
+    let mut source = manifest();
+    source["permissions"] = json!(["host.foreground_window", "host.shortcut_list"]);
+    source["settings"] = json!([
+        {"id":"enabled","title":"Enabled","kind":"toggle","default":"false"},
+        {"id":"keys","title":"Shortcuts","kind":"multiline"},
+        {"id":"width","title":"Columns","kind":{"select":["6","10"]},"default":"6"}
+    ]);
+    source["commands"] = json!([{"id":"choose","title":"Choose","mode":"action"}]);
+    source["host"] = json!({
+        "inline_prefix":{"character":"!","setting":"enabled"},
+        "grid":{"columns":"width","categories":["All"]},
+        "shortcut_list":"keys", "background_commands":true,
+        "previous_focus":{"choose":[std::env::consts::OS]}
+    });
+    let read = |source: &Json| serde_json::from_value::<Manifest>(source.clone()).unwrap();
+    let good = read(&source);
+    assert!(good.validate().is_ok());
+    assert!(good.needs_previous_focus("choose"));
+    for (field, invalid) in [
+        (
+            "inline_prefix",
+            json!({"character":"a","setting":"enabled"}),
+        ),
+        ("inline_prefix", json!({"character":"!","setting":"keys"})),
+        ("persistent_when", json!("enabled")),
+        ("grid", json!({"columns":"enabled","categories":["All"]})),
+        ("shortcut_list", json!("undeclared")),
+        ("command_platforms", json!({"undeclared":["linux"]})),
+        ("setting_platforms", json!({"keys":["unknown-os"]})),
+    ] {
+        let mut bad = source.clone();
+        bad["host"][field] = invalid;
+        assert!(read(&bad).validate().is_err(), "{field}");
+    }
+    let mut bad = source.clone();
+    bad["settings"][1]["default"] = json!("Ctrl+Alt+T = anything");
+    assert!(read(&bad).validate().is_err());
+    for permissions in [
+        json!(["host.shortcut_list"]),
+        json!(["host.foreground_window"]),
+    ] {
+        source["permissions"] = permissions;
+        assert!(read(&source).validate().is_err());
+    }
+}
+
+#[test]
+fn platform_rules_filter_only_the_declared_entries() {
+    let mut source = manifest();
+    let other = if cfg!(windows) { "linux" } else { "windows" };
+    source["commands"] = json!([
+        {"id":"local","title":"Here","mode":"action"},
+        {"id":"foreign","title":"There","mode":"action"}
+    ]);
+    source["settings"] = json!([{"id":"option","title":"An option","kind":"text"}]);
+    source["host"] = json!({
+        "command_platforms":{"foreign":[other]}, "setting_platforms":{"option":[other]}
+    });
+    let mut manifest: Manifest = serde_json::from_value(source).unwrap();
+    assert!(manifest.validate().is_ok());
+    manifest.apply_platform();
+    assert_eq!(manifest.commands.len(), 1);
+    assert_eq!(manifest.commands[0].id, "local");
+    assert!(manifest.settings.is_empty());
 }
 
 #[test]

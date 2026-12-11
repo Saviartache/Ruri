@@ -9,41 +9,27 @@ pub(super) const FONT: &str = "Noto Color Emoji";
 #[cfg(windows)]
 pub(super) const FONT: &str = "Segoe UI Emoji";
 
-const GROUPS: [(&str, &str); 11] = [
-    ("All categories", "Все категории"),
-    ("Smileys & Emotion", "Смайлы и эмоции"),
-    ("People & Body", "Люди и жесты"),
-    ("Animals & Nature", "Животные и природа"),
-    ("Food & Drink", "Еда и напитки"),
-    ("Travel & Places", "Путешествия и места"),
-    ("Activities", "Занятия"),
-    ("Objects", "Предметы"),
-    ("Symbols", "Символы"),
-    ("Flags", "Флаги"),
-    ("Typography", "Типографика"),
-];
-
 impl App {
-    pub(crate) fn emoji_columns(&self) -> Option<usize> {
-        let search = &self.session.search;
-        if !self.in_search()
-            || search
-                .scope
-                .as_ref()
-                .is_none_or(|s| s.plugin != "ruri.emoji")
-        {
+    pub(super) fn symbol_grid(&self) -> Option<(usize, &[String])> {
+        if !self.in_search() {
             return None;
         }
-        let p = self
-            .plugins
-            .iter()
-            .find(|p| p.manifest.id == "ruri.emoji")?;
-        let columns = p.settings.get("columns")?.parse::<usize>().ok()?;
-        Some(columns.clamp(6, 10))
+        let p = self.plugin(&self.session.search.scope.as_ref()?.plugin)?;
+        let grid = p.manifest.host.grid.as_ref()?;
+        let columns = p.settings.get(&grid.columns)?.parse::<usize>().ok()?;
+        Some((columns.clamp(6, 10), &grid.categories))
+    }
+
+    pub(crate) fn emoji_columns(&self) -> Option<usize> {
+        self.symbol_grid().map(|(columns, _)| columns)
     }
 
     pub(crate) fn emoji_page(&mut self, group: usize, page: usize) -> Task<Message> {
-        if self.emoji_columns().is_none() || group >= GROUPS.len() || page > 100 {
+        if page > 100
+            || self
+                .symbol_grid()
+                .is_none_or(|(_, labels)| group >= labels.len())
+        {
             return Task::none();
         }
         self.emoji = (group, page);
@@ -62,17 +48,16 @@ impl App {
             .is_some_and(|m| m == true)
     }
 
-    pub(super) fn emoji_grid(&self, columns: usize) -> Element<'_> {
+    pub(super) fn emoji_grid<'a>(&'a self, columns: usize, labels: &'a [String]) -> Element<'a> {
         let search = &self.session.search;
         let (group, page) = self.emoji;
         let next = self.more_emoji();
-        let labels = GROUPS.map(|(en, ru)| tr(en, ru));
-        let groups = Select::new(labels, Some(labels[group]), move |value| {
-            Message::Emoji(labels.iter().position(|g| *g == value).unwrap_or(0), 0)
+        let groups = Select::new(labels, labels.get(group), move |value| {
+            Message::Emoji(labels.iter().position(|g| g == value).unwrap_or(0), 0)
         })
         .w(180.);
         let caption = search.results.get(search.selected).map_or(
-            tr("No matching emoji", "Эмодзи не найдены"),
+            tr("No matching symbols", "Символы не найдены"),
             |h| h.item.subtitle.as_str(),
         );
         let bar = row![

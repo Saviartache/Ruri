@@ -1,5 +1,6 @@
 {
   "id": "ruri.snippets",
+  "host": { "icon": "document" },
   "name": "Snippets",
   "description": "Find, edit and insert reusable text from Ruri",
   "ru": {

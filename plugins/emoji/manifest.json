@@ -3,6 +3,17 @@
   "name": "Emoji & Symbols",
   "description": "Browse Unicode emoji by category, name or shortcode",
   "ru": {
+    "All categories": "Все категории",
+    "Smileys & Emotion": "Смайлы и эмоции",
+    "People & Body": "Люди и жесты",
+    "Animals & Nature": "Животные и природа",
+    "Food & Drink": "Еда и напитки",
+    "Travel & Places": "Путешествия и места",
+    "Activities": "Занятия",
+    "Objects": "Предметы",
+    "Symbols": "Символы",
+    "Flags": "Флаги",
+    "Typography": "Типографика",
     "Emoji & Symbols": "Эмодзи и символы",
     "Browse Unicode emoji by category, name or shortcode": "Ищите эмодзи Юникода по категории, названию или короткому коду",
     "Search Emoji & Symbols": "Поиск эмодзи и символов",
@@ -23,6 +34,14 @@
   "protocol_version": 1,
   "entrypoint": { "windows": "ruri-emoji.dll", "macos": "ruri-emoji", "linux": "ruri-emoji" },
   "lifecycle": "idle_timeout",
+  "host": {
+    "icon": "star",
+    "inline_prefix": { "character": ":", "setting": "inline" },
+    "grid": {
+      "columns": "columns",
+      "categories": ["All categories", "Smileys & Emotion", "People & Body", "Animals & Nature", "Food & Drink", "Travel & Places", "Activities", "Objects", "Symbols", "Flags", "Typography"]
+    }
+  },
   "aliases": ["emoji", "symbol"],
   "permissions": ["host.clipboard.write", "host.paste"],
   "commands": [

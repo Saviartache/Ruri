@@ -72,6 +72,14 @@ impl App {
         }
         if self.preferences.is_some() {
             bar = bar.push(
+                Button::secondary(tr("Rescan plugins", "Обновить плагины"))
+                    .hug()
+                    .on_press_maybe(
+                        (!self.saving())
+                            .then_some(Message::Preferences(preferences::Change::Rescan)),
+                    ),
+            );
+            bar = bar.push(
                 Button::primary(tr("Save settings", "Сохранить"))
                     .hug()
                     .on_press_maybe(

@@ -17,6 +17,7 @@
   "protocol_version": 1,
   "entrypoint": { "windows": "ruri-typing.dll", "macos": "ruri-typing", "linux": "ruri-typing" },
   "lifecycle": "idle_timeout",
+  "host": { "icon": "pencil", "command_palette": true },
   "aliases": ["type"],
   "commands": [
     { "id": "start", "title": "Start Typing Practice", "mode": "action" }

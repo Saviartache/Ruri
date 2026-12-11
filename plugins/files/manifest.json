@@ -1,10 +1,10 @@
 {
   "id": "ruri.files",
   "name": "Files",
-  "description": "Search your files and folders",
+  "description": "Search indexed files and folders",
   "ru": {
     "Files": "Файлы",
-    "Search your files and folders": "Поиск файлов и папок",
+    "Search indexed files and folders": "Поиск по проиндексированным файлам и папкам",
     "Search Files": "Поиск файлов",
     "Search indexed folders": "Поиск в проиндексированных папках",
     "Rebuild File Index": "Перестроить индекс файлов",
@@ -25,6 +25,10 @@
     "Block indexing with less than 512 MiB free": "Запретить индексацию, если свободно меньше 512 МиБ"
   },
   "version": "0.1.0",
+  "compatibility": {
+    "defaults_off_when_set": { "roots": ["applications", "desktop", "documents", "downloads"] },
+    "delegate": { "plugin": "ruri.applications", "toggle": "applications", "copy_settings": ["exclusions"] }
+  },
   "protocol_version": 1,
   "entrypoint": {
     "windows": "ruri-files.dll",
@@ -32,6 +36,7 @@
     "linux": "ruri-files"
   },
   "lifecycle": "persistent",
+  "host": { "icon": "folder", "dismiss_actions": ["open"] },
   "global_search": true,
   "aliases": ["file", "files"],
   "permissions": ["host.open_path", "host.reveal_path", "host.clipboard.write"],

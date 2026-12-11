@@ -29,6 +29,7 @@
   "protocol_version": 1,
   "entrypoint": { "windows": "ruri-calendar.dll", "macos": "ruri-calendar", "linux": "ruri-calendar" },
   "lifecycle": "persistent",
+  "host": { "icon": "calendar", "persistent_when": "prompt" },
   "aliases": ["cal", "agenda"],
   "permissions": ["host.clipboard.write"],
   "commands": [

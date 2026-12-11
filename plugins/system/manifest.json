@@ -34,6 +34,17 @@
   "protocol_version": 1,
   "entrypoint": { "windows": "ruri-system.dll", "macos": "ruri-system", "linux": "ruri-system" },
   "lifecycle": "idle_timeout",
+  "permissions": ["host.foreground_window"],
+  "host": {
+    "icon": "settings",
+    "command_palette": true,
+    "background_commands": true,
+    "command_platforms": { "clipboard": ["windows"], "snap_layouts": ["windows"] },
+    "previous_focus": {
+      "clipboard": ["windows"], "snap_layouts": ["windows"],
+      "task_view": ["linux", "macos"], "next_desktop": ["linux", "macos"], "previous_desktop": ["linux", "macos"]
+    }
+  },
   "aliases": ["sys"],
   "commands": [
     { "id": "clipboard", "title": "Windows Clipboard · Win+V", "description": "View copied images and text in Windows clipboard history", "mode": "action" },

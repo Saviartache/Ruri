@@ -12,24 +12,19 @@ foreach ($directory in $documents, $local) {
 }
 $index = Join-Path $documents "$project\files\index-v1.sqlite"
 $root = (Get-Item -LiteralPath "$PSScriptRoot/../..").FullName
-$plugins = @(Get-Content -LiteralPath "$root/scripts/plugins.txt")
-if ($plugins.Count -ne 10 -or ($plugins | Sort-Object -Unique).Count -ne 10) {
-    throw 'Expected ten distinct Windows plugins'
-}
+$manifests = @(Get-ChildItem -Path "$root/plugins/*/manifest.json" -File)
+if ($manifests.Count -eq 0) { throw 'No bundled plugin manifests found' }
 $Bundle = (Get-Item -LiteralPath $Bundle).FullName
 $files = @(Get-ChildItem -LiteralPath $Bundle -File -Recurse -Force)
-if ($files.Count -ne 11 -or !(Test-Path -LiteralPath "$Bundle/ruri.exe" -PathType Leaf)) {
+if ($files.Count -ne (1 + $manifests.Count) -or !(Test-Path -LiteralPath "$Bundle/ruri.exe" -PathType Leaf)) {
     throw 'Unexpected Windows package contents'
 }
 
-foreach ($plugin in $plugins) {
-    if ($plugin -cnotmatch '^[a-z][a-z0-9_]*$') { throw 'Invalid plugin name' }
-    $dll = "$Bundle\plugins\ruri-$plugin.dll"
+foreach ($source in $manifests) {
+    $plugin = $source.Directory.Name
+    $manifest = Get-Content -LiteralPath $source.FullName -Raw | ConvertFrom-Json
+    $dll = Join-Path "$Bundle/bundled" $manifest.entrypoint.windows
     if (!(Test-Path -LiteralPath $dll -PathType Leaf)) { throw "Missing $plugin DLL" }
-    $manifest = Get-Content -LiteralPath "$root/plugins/$plugin/manifest.json" -Raw | ConvertFrom-Json
-    if ($manifest.id -ne "ruri.$plugin" -or $manifest.entrypoint.windows -ne "ruri-$plugin.dll") {
-        throw "Unexpected identity for $plugin"
-    }
     $settings = @{}
     foreach ($field in $manifest.settings) { $settings[$field.id] = [string]$field.default }
     # Do not scan the user's profile, access the clipboard or launch any actions.

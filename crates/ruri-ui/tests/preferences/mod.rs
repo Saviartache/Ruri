@@ -3,6 +3,7 @@ use ruri_protocol::{Field, Lifecycle, Manifest, Settings};
 
 fn plugin(id: &str) -> Plugin {
     Plugin {
+        bundled: false,
         manifest: Manifest {
             id: id.into(),
             name: id.into(),
@@ -14,6 +15,8 @@ fn plugin(id: &str) -> Plugin {
             entrypoint: BTreeMap::new(),
             architectures: vec![],
             lifecycle: Lifecycle::OnDemand,
+            host: Default::default(),
+            compatibility: Default::default(),
             global_search: false,
             aliases: vec![],
             permissions: vec![],
@@ -47,7 +50,12 @@ fn app() -> App {
 #[cfg(unix)]
 #[test]
 fn launch_shortcuts_send_only_the_configured_index_without_opening_search() {
-    let mut launcher = plugin("ruri.applications");
+    let mut launcher = plugin("example.shortcuts");
+    launcher.manifest.host.shortcut_list = Some("hotkeys".into());
+    launcher
+        .manifest
+        .permissions
+        .push(ruri_protocol::Permission::ShortcutList);
     launcher.settings.insert(
         "hotkeys".into(),
         "\nCtrl+Alt+N = /apps/Notes\n\n Ctrl+Alt+M = /apps/Mail".into(),
@@ -60,7 +68,7 @@ fn launch_shortcuts_send_only_the_configured_index_without_opening_search() {
     assert!(app.pending.is_none());
     let _ = app.run_command(0, 1);
     let (_, plugin, call) = app.pending.as_ref().unwrap();
-    assert_eq!(plugin, "ruri.applications");
+    assert_eq!(plugin, "example.shortcuts");
     assert_eq!(call.action_id, "shortcut.1");
     assert!(call.values.is_empty());
     assert!(!app.window.visible);
@@ -92,6 +100,54 @@ fn navigation_preserves_plugin_edits_until_cancel() {
     let _ = app.back();
     assert!(!app.plugins[1].enabled);
     assert_eq!(app.plugins[1].settings["body"], "initial");
+}
+
+#[test]
+fn rescan_keeps_unsaved_changes_and_applies_a_clean_scan_to_engine_and_settings() {
+    let mut app = app();
+    let _ = app.preferences(Change::Enabled(1, true));
+    let _ = app.preferences(Change::Rescan);
+    assert!(!app.saving());
+    assert!(app.preferences.as_ref().unwrap().plugins[1].enabled);
+
+    let _ = app.back();
+    app.open_preferences();
+    let _ = app.preferences(Change::Rescan);
+    assert!(app.saving());
+    let _ = app.rescanned(Ok((vec![plugin("new")], vec!["invalid manifest".into()])));
+    assert!(!app.saving());
+    assert_eq!(app.plugins.len(), 1);
+    assert_eq!(
+        app.preferences.as_ref().unwrap().plugins[0].manifest.id,
+        "new"
+    );
+    let mut incoming = app.receiver.take().unwrap();
+    assert!(
+        matches!(incoming.try_recv(), Ok(Instruction::Reload(rows)) if rows.len() == 1 && !rows[0].enabled)
+    );
+    assert_eq!(
+        app.notice.current.as_ref().unwrap().text,
+        "invalid manifest"
+    );
+}
+
+#[test]
+fn saving_plugin_consent_reserves_the_engine_update_before_persisting() {
+    let mut app = app();
+    let (engine, mut input) = mpsc::channel(1);
+    app.engine = engine;
+    let _ = app.preferences(Change::Enabled(0, true));
+    app.engine.try_send(Instruction::Cancel(42)).unwrap();
+    let _ = app.preferences(Change::Save);
+    assert!(!app.saving());
+    assert!(!app.plugins[0].enabled);
+    assert!(matches!(input.try_recv(), Ok(Instruction::Cancel(42))));
+
+    let _ = app.preferences(Change::Save);
+    assert!(app.saving());
+    assert_eq!(app.engine.capacity(), 0);
+    let _ = app.saved(Ok(()));
+    assert!(matches!(input.try_recv(), Ok(Instruction::Reload(rows)) if rows[0].enabled));
 }
 
 #[test]

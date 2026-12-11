@@ -107,6 +107,7 @@ fn plugin(name: &str) -> Plugin {
     }))
     .unwrap();
     Plugin {
+        bundled: false,
         manifest,
         executable: std::env::current_exe().unwrap().canonicalize().unwrap(),
         enabled: true,
@@ -135,6 +136,8 @@ fn call(name: &str, id: u64, query: &str) -> Instruction {
 }
 
 async fn exercise() {
+    idle_catalogue().await;
+    conditional_background_start().await;
     let (tx, input) = mpsc::channel(8);
     let (output, mut rx) = mpsc::channel(8);
     let engine = tokio::spawn(run(vec![plugin("good")], input, output));
@@ -199,5 +202,45 @@ async fn exercise() {
     assert!(matches!(rx.recv().await, Some(Event::Message { .. })));
     tx.send(Instruction::Shutdown).await.unwrap();
     assert!(matches!(rx.recv().await, Some(Event::Stopped)));
+    engine.await.unwrap();
+}
+
+async fn idle_catalogue() {
+    let runtime = tokio::runtime::Handle::current();
+    let before = runtime.metrics().num_alive_tasks();
+    let plugins = (0..64).map(|i| plugin(&format!("lazy-{i}"))).collect();
+    let (tx, input) = mpsc::channel(1);
+    let (output, mut rx) = mpsc::channel(1);
+    let engine = tokio::spawn(run(plugins, input, output));
+    tx.send(call("missing", 1, "ok")).await.unwrap();
+    assert!(matches!(rx.recv().await, Some(Event::Failed { id: 1, .. })));
+    let idle_workers = runtime.metrics().num_alive_tasks() - before - 1;
+    assert_eq!(idle_workers, 0, "idle workers for 64 on-demand plugins");
+    tx.send(call("lazy-63", 2, "ok")).await.unwrap();
+    assert!(matches!(rx.recv().await, Some(Event::Message { .. })));
+    drop(tx);
+    engine.await.unwrap();
+}
+
+async fn conditional_background_start() {
+    let mut warm = plugin("warm");
+    warm.manifest.lifecycle = ruri_protocol::Lifecycle::Persistent;
+    warm.manifest.host.persistent_when = Some("background".into());
+    warm.settings.insert("background".into(), "true".into());
+    warm.settings.insert("bad-version".into(), "true".into());
+    let mut lazy = warm.clone();
+    lazy.manifest.id = "lazy".into();
+    lazy.settings.insert("background".into(), "false".into());
+    let (tx, input) = mpsc::channel(1);
+    let (output, mut rx) = mpsc::channel(2);
+    let engine = tokio::spawn(run(vec![lazy, warm], input, output));
+    assert!(
+        matches!(rx.recv().await, Some(Event::Failed { plugin, id: 0, .. }) if plugin == "warm")
+    );
+    tx.send(call("lazy", 1, "ok")).await.unwrap();
+    assert!(
+        matches!(rx.recv().await, Some(Event::Failed { plugin, id: 1, .. }) if plugin == "lazy")
+    );
+    drop(tx);
     engine.await.unwrap();
 }

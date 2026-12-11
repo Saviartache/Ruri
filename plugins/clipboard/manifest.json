@@ -29,6 +29,12 @@
   "protocol_version": 1,
   "entrypoint": { "windows": "ruri-clipboard.dll", "macos": "ruri-clipboard", "linux": "ruri-clipboard" },
   "lifecycle": "persistent",
+  "host": {
+    "icon": "clipboard",
+    "color_preview": true,
+    "persistent_when": "record",
+    "setting_platforms": { "wayland": ["linux"] }
+  },
   "aliases": ["clip", "clipboard"],
   "permissions": ["host.clipboard.write", "host.paste"],
   "commands": [

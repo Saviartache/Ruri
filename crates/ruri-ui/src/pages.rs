@@ -98,6 +98,7 @@ impl App {
         match &page.view {
             View::List { items, .. } => {
                 let mut previous = None;
+                let host = self.plugin(&page.plugin).map(|p| &p.manifest.host);
                 for (i, item) in items.iter().enumerate() {
                     if previous != item.group.as_ref()
                         && let Some(group) = &item.group
@@ -110,8 +111,7 @@ impl App {
                         );
                     }
                     previous = item.group.as_ref();
-                    content =
-                        content.push(display::item(item, i, page.selected == i, &page.plugin, ""));
+                    content = content.push(display::item(item, i, page.selected == i, host, ""));
                 }
             }
             View::Detail { fields, .. } => {

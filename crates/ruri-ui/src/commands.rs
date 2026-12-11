@@ -9,18 +9,21 @@ pub(super) fn search_prompt(name: &str) -> String {
     }
 }
 
-pub(super) fn needs_previous_focus(plugin: &str, action: &str) -> bool {
-    plugin == "ruri.system"
-        && (matches!(action, "clipboard" | "snap_layouts")
-            || cfg!(unix) && matches!(action, "task_view" | "next_desktop" | "previous_desktop"))
-}
-
 // Unix uses the host event loop. Windows registers these keys in the DLL.
-fn application_shortcuts(plugin: &Plugin) -> impl Iterator<Item = &str> {
+fn configured_shortcuts(plugin: &Plugin) -> impl Iterator<Item = &str> {
     plugin
-        .settings
-        .get("hotkeys")
-        .filter(|_| cfg!(unix) && plugin.manifest.id == "ruri.applications")
+        .manifest
+        .host
+        .shortcut_list
+        .as_ref()
+        .filter(|_| {
+            cfg!(unix)
+                && plugin
+                    .manifest
+                    .permissions
+                    .contains(&ruri_protocol::Permission::ShortcutList)
+        })
+        .and_then(|key| plugin.settings.get(key))
         .into_iter()
         .flat_map(|text| text.lines())
         .map(str::trim)
@@ -32,7 +35,7 @@ fn application_shortcuts(plugin: &Plugin) -> impl Iterator<Item = &str> {
 pub(super) fn has_shortcuts(plugins: &[Plugin]) -> bool {
     plugins.iter().any(|p| {
         p.enabled
-            && (application_shortcuts(p).next().is_some()
+            && (configured_shortcuts(p).next().is_some()
                 || p.manifest
                     .commands
                     .iter()
@@ -57,7 +60,7 @@ pub(super) fn register(
                 (!b.disabled && !b.shortcut.is_empty()).then_some((i, j, b.shortcut.as_str()))
             })
             .chain(
-                application_shortcuts(plugin)
+                configured_shortcuts(plugin)
                     .enumerate()
                     .map(move |(j, key)| (i, plugin.manifest.commands.len() + j, key)),
             )
@@ -77,7 +80,16 @@ pub(super) fn validate_aliases(plugins: &[Plugin]) -> Result<(), String> {
             continue;
         }
         let alias = &binding.alias;
-        if alias.len() > 64 || alias.contains(char::is_whitespace) || alias.starts_with(':') {
+        if alias.len() > 64
+            || alias.contains(char::is_whitespace)
+            || active().any(|p| {
+                p.manifest
+                    .host
+                    .inline_prefix
+                    .as_ref()
+                    .is_some_and(|prefix| alias.starts_with(prefix.character))
+            })
+        {
             let message = tr("Invalid alias for", "Недопустимый псевдоним команды");
             return Err(format!("{message} {}", c.title));
         }
@@ -106,7 +118,7 @@ impl App {
         };
         #[cfg(unix)]
         if let Some(index) = j.checked_sub(p.manifest.commands.len())
-            && application_shortcuts(p).nth(index).is_some()
+            && configured_shortcuts(p).nth(index).is_some()
         {
             self.invoke(
                 p.manifest.id.clone(),
@@ -158,14 +170,17 @@ impl App {
     }
 
     fn prepare_action(&mut self, plugin: &str, action: &str) -> Task<Message> {
-        if matches!(plugin, "ruri.system" | "ruri.windows") {
+        if let Some(p) = self.plugin(plugin)
+            && p.manifest.host.background_commands
+        {
+            let previous_focus = p.manifest.needs_previous_focus(action);
             if !self.window.focused {
                 self.target = ruri_platform::Target::foreground();
             }
             if !self.window.visible {
                 return Task::none();
             }
-            if needs_previous_focus(plugin, action) {
+            if previous_focus {
                 return self.control(Control::Hide);
             }
         }

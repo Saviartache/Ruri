@@ -4,6 +4,7 @@ use ruri_protocol::Kind;
 pub(super) use scroll::reveal_focus;
 
 mod keys;
+mod rescan;
 mod scroll;
 mod view;
 
@@ -16,6 +17,7 @@ pub(super) struct Draft {
     plugins: Vec<Plugin>,
     pub editors: Editors,
     saving: bool,
+    reload: Option<mpsc::OwnedPermit<Instruction>>,
     selected: Choice,
     navigating: bool,
 }
@@ -32,6 +34,7 @@ pub(super) enum Change {
     Step(isize),
     Adjust(isize),
     Save,
+    Rescan,
     Command(usize, usize),
     Alias(usize, usize, String),
     Hotkey(usize, usize, String),
@@ -103,6 +106,7 @@ impl App {
             plugins: self.plugins.clone(),
             editors,
             saving: false,
+            reload: None,
             selected: Choice::Theme,
             navigating: false,
         });
@@ -177,6 +181,7 @@ impl App {
                 }
             }
             Change::Save => return self.save(),
+            Change::Rescan => return self.rescan(),
         }
         Task::none()
     }
@@ -201,6 +206,22 @@ impl App {
             self.notice.show(NeonStatus::Error, e);
             return Task::none();
         }
+        let changed = self
+            .plugins
+            .iter()
+            .zip(&draft.plugins)
+            .any(|(a, b)| a.enabled != b.enabled || a.settings != b.settings);
+        let reload = if changed {
+            match rescan::reserve_reload(&self.engine) {
+                Ok(permit) => Some(permit),
+                Err(error) => {
+                    self.notice.show(NeonStatus::Error, error);
+                    return Task::none();
+                }
+            }
+        } else {
+            None
+        };
         if (draft.config.shortcut != self.config.shortcut
             || commands::has_shortcuts(&draft.plugins)
             || commands::has_shortcuts(&self.plugins))
@@ -211,6 +232,7 @@ impl App {
             draft.selected = Choice::Theme;
             return scroll::open().chain(operation::focus("settings-shortcut"));
         }
+        draft.reload = reload;
         draft.saving = true;
         draft.config.remember(&draft.plugins);
         Self::persist(
@@ -241,6 +263,7 @@ impl App {
             return Task::none();
         };
         if let Err(mut error) = result {
+            draft.reload = None;
             draft.saving = false;
             if (draft.config.shortcut != self.config.shortcut
                 || commands::has_shortcuts(&draft.plugins)
@@ -255,11 +278,6 @@ impl App {
             self.preferences = Some(draft);
             return Task::none();
         }
-        let reload = self
-            .plugins
-            .iter()
-            .zip(&draft.plugins)
-            .any(|(a, b)| a.enabled != b.enabled || a.settings != b.settings);
         self.config = draft.config;
         self.plugins = draft.plugins;
         self.cancel();
@@ -269,8 +287,8 @@ impl App {
             NeonStatus::Success,
             tr("Settings saved", "Настройки сохранены"),
         );
-        if reload {
-            self.send(Instruction::Reload(self.plugins.clone()));
+        if let Some(permit) = draft.reload {
+            permit.send(Instruction::Reload(self.plugins.clone()));
         }
         self.dispatch(self.next_id).chain(self.resize())
     }

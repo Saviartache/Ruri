@@ -1,5 +1,6 @@
 use super::*;
 use iced::widget::{column, rich_text, span};
+use ruri_protocol::{HostFeatures, PluginIcon};
 use uikit::tokens::ink;
 use uikit::widgets::Badge;
 
@@ -22,24 +23,24 @@ fn result_icon(item: &SearchResult) -> char {
     }
 }
 
-pub(crate) fn plugin_icon(id: &str) -> char {
-    match id {
-        "ruri.applications" => glyph::PLAY,
-        "ruri.files" => glyph::FOLDER,
-        "ruri.calculator" => glyph::PLUS,
-        "ruri.calendar" => glyph::CALENDAR,
-        "ruri.clipboard" => glyph::CLIPBOARD,
-        "ruri.emoji" => glyph::STAR,
-        "ruri.snippets" => glyph::FILE_TEXT,
-        "ruri.system" => glyph::COG,
-        "ruri.typing" => glyph::PENCIL,
-        "ruri.windows" => glyph::TABLE,
-        _ => glyph::PUZZLE_PIECE,
+pub(crate) fn plugin_icon(icon: PluginIcon) -> char {
+    match icon {
+        PluginIcon::Play => glyph::PLAY,
+        PluginIcon::Folder => glyph::FOLDER,
+        PluginIcon::Plus => glyph::PLUS,
+        PluginIcon::Calendar => glyph::CALENDAR,
+        PluginIcon::Clipboard => glyph::CLIPBOARD,
+        PluginIcon::Star => glyph::STAR,
+        PluginIcon::Document => glyph::FILE_TEXT,
+        PluginIcon::Settings => glyph::COG,
+        PluginIcon::Pencil => glyph::PENCIL,
+        PluginIcon::Table => glyph::TABLE,
+        PluginIcon::Plugin => glyph::PUZZLE_PIECE,
     }
 }
 
-fn preview<'a>(item: &'a SearchResult, plugin: &str) -> Element<'a> {
-    if matches!(plugin, "ruri.calculator" | "ruri.clipboard")
+fn preview(item: &SearchResult, host: Option<&HostFeatures>) -> Element<'static> {
+    if host.is_some_and(|h| h.color_preview)
         && let Some(color) = [&item.title, &item.subtitle].into_iter().find_map(|s| {
             if s.is_ascii() && s.starts_with('#') {
                 s.parse::<iced::Color>().ok()
@@ -51,7 +52,7 @@ fn preview<'a>(item: &'a SearchResult, plugin: &str) -> Element<'a> {
         return symbol(glyph::CIRCLE).color(color).into();
     }
     if matches!(item.icon, Icon::Plugin) {
-        return symbol(plugin_icon(plugin)).into();
+        return symbol(plugin_icon(host.map_or(PluginIcon::Plugin, |h| h.icon))).into();
     }
     symbol(result_icon(item)).into()
 }
@@ -78,20 +79,19 @@ pub(crate) fn item<'a>(
     item: &'a SearchResult,
     i: usize,
     active: bool,
-    plugin: &str,
+    host: Option<&HostFeatures>,
     source: &'a str,
 ) -> Element<'a> {
     let line = |s: &'a str| text(s).wrapping(text::Wrapping::None);
     let mut title = line(&item.title).size(type_scale::TITLE).style(text::base);
-    if plugin == "ruri.emoji" && item.id == item.title {
+    if host.is_some_and(|h| h.grid.is_some()) && item.id == item.title {
         title = title
             .font(iced::Font::with_name(emoji::FONT))
             .shaping(text::Shaping::Advanced)
             .size(22);
     }
     let mut label = column![title].spacing(gap::XS);
-    if plugin == "ruri.calculator"
-        && item.subtitle.len() <= 512
+    if item.subtitle.len() <= 512
         && item
             .metadata
             .as_ref()
@@ -101,7 +101,7 @@ pub(crate) fn item<'a>(
     } else if !item.subtitle.is_empty() {
         label = label.push(line(&item.subtitle).size(type_scale::LEAD).style(caption));
     }
-    let icon = container(preview(item, plugin)).center(32);
+    let icon = container(preview(item, host)).center(32);
     let mut content = row![icon, container(label).width(Fill).clip(true)]
         .spacing(gap::MD)
         .align_y(Center);
@@ -138,13 +138,13 @@ impl App {
         let heading = container(Badge::new(label)).padding([gap::XS, gap::LG]);
         let mut list = column![].width(Fill).spacing(spacing);
         for (i, hit) in search.results.iter().enumerate() {
-            let source = self.plugin_name(&hit.plugin);
+            let plugin = self.plugin(&hit.plugin);
             list = list.push(item(
                 &hit.item,
                 i,
                 i == search.selected,
-                &hit.plugin,
-                source,
+                plugin.map(|p| &p.manifest.host),
+                plugin.map_or(&hit.plugin, |p| &p.manifest.name),
             ));
         }
         let rows = scrollable(list.padding(scrollbar::symmetric([gap::XS, gap::LG])))

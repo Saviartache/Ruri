@@ -17,10 +17,11 @@ case "$OSTYPE" in
         contents="$stage/Ruri.app/Contents"
         mkdir -p "$contents/MacOS" "$contents/Resources"
         cp "$release/ruri" "$contents/MacOS/"
-        for worker in "${workers[@]}"; do
-            cp "$release/$worker" "$contents/MacOS/"
-            codesign --force --sign - "$contents/MacOS/$worker"
-            ln -s "Ruri.app/Contents/MacOS/$worker" "$stage/$worker"
+        stage_workers "$release" "$contents/Resources/bundled"
+        for name in "${plugins[@]}"; do
+            worker="bundled/$name/ruri-$name"
+            codesign --force --sign - "$contents/Resources/$worker"
+            ln -s "Ruri.app/Contents/Resources/$worker" "$stage/ruri-$name"
         done
         iconutil -c icns "$icons/ruri.iconset" -o "$contents/Resources/ruri.icns"
         cp assets/macos/Info.plist "$contents/Info.plist"
@@ -35,12 +36,13 @@ case "$OSTYPE" in
         ;;
     linux*)
         cp "$release/ruri" assets/linux/ruri.desktop "$stage/"
-        for worker in "${workers[@]}"; do
-            cp "$release/$worker" "$stage/"
+        stage_workers "$release" "$stage/bundled"
+        for name in "${plugins[@]}"; do
+            ln -s "bundled/$name/ruri-$name" "$stage/ruri-$name"
         done
         cp "$icons/icon.png" "$stage/ruri.png"
         cp assets/icon.svg "$stage/ruri.svg"
-        resources=(ruri.desktop ruri.png ruri.svg)
+        resources=(bundled ruri.desktop ruri.png ruri.svg)
         ;;
     *) printf 'Unsupported target: %s\n' "$OSTYPE" >&2; exit 1 ;;
 esac

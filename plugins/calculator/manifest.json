@@ -1,5 +1,6 @@
 {
   "id": "ruri.calculator",
+  "host": { "icon": "plus", "color_preview": true },
   "name": "Calculator",
   "description": "Evaluate expressions, convert CSS units and colors, or open a web lookup",
   "ru": {

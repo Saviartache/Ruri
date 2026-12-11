@@ -68,13 +68,21 @@ impl SearchPage {
             route.plugins.insert(scope.plugin.clone());
             return Ok(route);
         }
-        if let Some(text) = query.strip_prefix(':')
-            && let Some(p) = active().find(|p| p.manifest.id == "ruri.emoji")
-            && p.settings.get("inline").is_some_and(|s| s == "true")
-        {
-            route.plugins.insert(p.manifest.id.clone());
-            route.query = text.trim_matches(':').into();
-            return Ok(route);
+        if let Some(prefix) = query.chars().next().filter(char::is_ascii_punctuation) {
+            let mut matches = active().filter(|p| {
+                p.manifest.host.inline_prefix.as_ref().is_some_and(|rule| {
+                    rule.character == prefix
+                        && p.settings.get(&rule.setting).is_some_and(|v| v == "true")
+                })
+            });
+            if let Some(p) = matches.next() {
+                if matches.next().is_some() {
+                    return Err(tr("Ambiguous search prefix", "Префикс поиска неоднозначен").into());
+                }
+                route.plugins.insert(p.manifest.id.clone());
+                route.query = query.trim_matches(prefix).into();
+                return Ok(route);
+            }
         }
         let (prefix, rest) = query.split_once(char::is_whitespace).unwrap_or((query, ""));
         let mut aliases = active().filter(|p| {
@@ -194,10 +202,7 @@ impl SearchPage {
 
 /// These plugins expose local commands without a provider search endpoint.
 pub fn command_palette(p: &Plugin) -> bool {
-    matches!(
-        p.manifest.id.as_str(),
-        "ruri.system" | "ruri.windows" | "ruri.typing"
-    )
+    p.manifest.host.command_palette
 }
 
 fn plugin_row(hits: &mut Vec<Hit>, plugin: &Plugin, term: &str) {

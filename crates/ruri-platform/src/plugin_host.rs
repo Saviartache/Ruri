@@ -1,6 +1,6 @@
 use std::fs::File;
 use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::ptr::null_mut;
 use widestring::U16CString;
 use windows_sys::Win32::{
@@ -23,13 +23,15 @@ use windows_sys::Win32::{
 /// A pipe check guards against accidental console launches, not hostile local callers.
 pub fn run_plugin_host(
     path: &Path,
-    authorize: impl FnOnce(&File) -> Result<(), String>,
+    authorize: impl FnOnce(&Path, &File) -> Result<(), String>,
 ) -> Result<(), String> {
     if !has_pipes() {
         return Err("Plugin host requires redirected stdin and stdout pipes".into());
     }
-    let (file, name) = validate(path)?;
-    authorize(&file)?;
+    let (file, canonical) = validate(path)?;
+    authorize(&canonical, &file)?;
+    let name =
+        U16CString::from_os_str(canonical.as_os_str()).map_err(|_| "Invalid plugin DLL path")?;
     // SAFETY: name is a live NUL-terminated absolute path. Restrict dependency
     // resolution to System32 for both this load and subsequent delay loads.
     let module = unsafe {
@@ -91,7 +93,7 @@ fn disk_path(path: &Path) -> Option<&[u8]> {
     Some(bytes)
 }
 
-fn validate(path: &Path) -> Result<(File, U16CString), &'static str> {
+fn validate(path: &Path) -> Result<(File, PathBuf), &'static str> {
     const INVALID: &str = "Expected a local, canonical plugin DLL";
     let bytes = disk_path(path).ok_or(INVALID)?;
     let root = [u16::from(bytes[0]), b':' as u16, b'\\' as u16, 0];
@@ -120,19 +122,15 @@ fn validate(path: &Path) -> Result<(File, U16CString), &'static str> {
         .map_err(|_| INVALID)?;
     let metadata = file.metadata().map_err(|_| INVALID)?;
     let canonical = path.canonicalize().map_err(|_| INVALID)?;
-    let host = std::env::current_exe()
-        .and_then(|path| path.canonicalize())
-        .map_err(|_| INVALID)?;
-    let directory = host.parent().ok_or(INVALID)?.join("plugins");
     if !metadata.is_file()
-        || canonical.parent() != Some(&directory)
         || metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
         || disk_path(&canonical) != Some(bytes)
     {
         return Err(INVALID);
     }
-    let name = U16CString::from_os_str(canonical.as_os_str()).map_err(|_| INVALID)?;
-    Ok((file, name))
+    // The authorization callback checks the installation directory and consent
+    // against this locked file before the loader is reached.
+    Ok((file, canonical))
 }
 
 #[cfg(test)]

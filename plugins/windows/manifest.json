@@ -88,7 +88,8 @@
   "protocol_version": 1,
   "entrypoint": { "windows": "ruri-windows.dll", "macos": "ruri-windows", "linux": "ruri-windows" },
   "lifecycle": "on_demand",
-  "permissions": ["host.clipboard.write"],
+  "host": { "icon": "table", "command_palette": true, "background_commands": true },
+  "permissions": ["host.clipboard.write", "host.foreground_window"],
   "aliases": ["win"],
   "settings": [
     { "id": "gap", "title": "Window gap · pixels", "kind": { "select": ["0", "2", "4", "8", "12", "16", "24", "32"] }, "default": "4" },

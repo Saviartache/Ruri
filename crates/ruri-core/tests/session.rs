@@ -13,6 +13,7 @@ fn plugin(id: &str, alias: &str, global: bool) -> Plugin {
     }))
     .unwrap();
     Plugin {
+        bundled: false,
         manifest,
         enabled: true,
         global,
@@ -70,7 +71,8 @@ fn global_search_is_opt_in_and_explicit_aliases_are_unambiguous() {
 
 #[test]
 fn quick_access_keeps_plugins_visible_and_scoped_commands_searchable() {
-    let mut palette = plugin("ruri.windows", "win", true);
+    let mut palette = plugin("example.commands", "win", true);
+    palette.manifest.host.command_palette = true;
     let mut command = palette.manifest.commands[0].clone();
     for i in 0..70 {
         command.id = format!("cmd{i}");
@@ -87,22 +89,30 @@ fn quick_access_keeps_plugins_visible_and_scoped_commands_searchable() {
 }
 
 #[test]
-fn inline_emoji_search_is_private_and_can_be_turned_off() {
+fn inline_search_is_private_configurable_and_rejects_conflicting_prefixes() {
     let mut plugins = [
-        plugin("ruri.emoji", "emoji", false),
+        plugin("symbols", "symbols", false),
         plugin("all", "a", true),
     ];
     let mut page = SearchPage {
-        query: ":smile:".into(),
+        query: "!smile!".into(),
         ..Default::default()
     };
+    plugins[0].manifest.host.inline_prefix = Some(ruri_protocol::InlinePrefix {
+        character: '!',
+        setting: "inline".into(),
+    });
     plugins[0].settings.insert("inline".into(), "true".into());
     let route = page.route(&plugins, 1).unwrap();
     assert_eq!(route.query, "smile");
-    assert_eq!(route.plugins, BTreeSet::from(["ruri.emoji".into()]));
+    assert_eq!(route.plugins, BTreeSet::from(["symbols".into()]));
+    plugins[1].manifest.host.inline_prefix = plugins[0].manifest.host.inline_prefix.clone();
+    plugins[1].settings.insert("inline".into(), "true".into());
+    assert!(page.route(&plugins, 2).is_err());
+    plugins[1].settings.clear();
     plugins[0].settings.clear();
     let route = page.route(&plugins, 2).unwrap();
-    assert_eq!(route.query, ":smile:");
+    assert_eq!(route.query, "!smile!");
     assert_eq!(route.plugins, BTreeSet::from(["all".into()]));
 }
 

@@ -3,6 +3,10 @@ use serde_json::{Value, json};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+#[cfg(unix)]
+#[path = "config/discovery.rs"]
+mod discovery;
+
 struct Fixture(PathBuf);
 
 impl Fixture {
@@ -14,7 +18,7 @@ impl Fixture {
 
     fn install(&self, name: &str) -> PathBuf {
         let dir = self.0.join(name);
-        fs::create_dir(&dir).unwrap();
+        fs::create_dir_all(&dir).unwrap();
         let executable = dir.join("lookup.exe");
         fs::File::create_new(&executable).unwrap();
         #[cfg(unix)]
@@ -52,7 +56,7 @@ fn third_party_consent_is_bound_to_path_version_and_permissions() {
     let root = Fixture::new("consent");
     let dir = root.install("плагин");
     let mut config = Config::default();
-    let (mut plugins, warnings) = discover(&config, &[], &root.0);
+    let (mut plugins, warnings) = discover(&config, &root.0.join("absent"), &root.0);
     assert!(warnings.is_empty());
     assert_eq!(plugins.len(), 1);
     let plugin = &mut plugins[0];
@@ -70,7 +74,7 @@ fn third_party_consent_is_bound_to_path_version_and_permissions() {
     config.save(&settings).unwrap();
     let (restored, warning) = Config::load(&settings).unwrap();
     assert!(warning.is_none());
-    let (stored, _) = discover(&restored, &[], &root.0);
+    let (stored, _) = discover(&restored, &root.0.join("absent"), &root.0);
     assert!(stored[0].enabled && stored[0].global);
     assert_eq!(stored[0].settings["folder"], "архив");
     let binding = &stored[0].manifest.commands[0].binding;
@@ -84,27 +88,28 @@ fn third_party_consent_is_bound_to_path_version_and_permissions() {
         let mut changed = manifest();
         changed[field] = value;
         write_manifest(&dir, changed);
-        let (found, _) = discover(&restored, &[], &root.0);
+        let (found, _) = discover(&restored, &root.0.join("absent"), &root.0);
         assert!(!found[0].enabled && !found[0].global);
         assert_eq!(found[0].settings["folder"], "initial");
         assert_eq!(found[0].manifest.commands[0].binding, Default::default());
     }
     write_manifest(&dir, manifest());
     fs::rename(&dir, root.0.join("moved")).unwrap();
-    let (moved, _) = discover(&restored, &[], &root.0);
+    let (moved, _) = discover(&restored, &root.0.join("absent"), &root.0);
     assert!(!moved[0].enabled);
 }
 
+#[cfg(unix)]
 #[test]
 fn bundled_files_starts_automatically_and_respects_existing_custom_roots() {
     let root = Fixture::new("files-defaults");
-    let dir = root.install("bundled");
+    let dir = root.install("bundled/files");
     let mut files: Value =
         serde_json::from_slice(include_bytes!("../../../plugins/files/manifest.json")).unwrap();
     files["entrypoint"][std::env::consts::OS] = json!("lookup.exe");
-    let bytes = serde_json::to_vec(&files).unwrap();
+    write_manifest(&dir, files);
     let load = |config: &Config| {
-        let (mut plugins, warnings) = discover(config, &[(&dir, &bytes)], &root.0.join("absent"));
+        let (mut plugins, warnings) = discover(config, &root.0, &root.0.join("absent"));
         assert!(warnings.is_empty());
         plugins.pop().unwrap()
     };
@@ -133,18 +138,21 @@ fn bundled_files_starts_automatically_and_respects_existing_custom_roots() {
     migrated.enabled = false;
     config.remember(&[migrated]);
     assert_eq!(load(&config).settings["desktop"], "true");
-    let updated = root.install("updated");
-    let (found, warnings) = discover(&config, &[(&updated, &bytes)], &root.0.join("absent"));
+    let updated = root.0.join("updated");
+    fs::create_dir(&updated).unwrap();
+    fs::rename(root.0.join("bundled"), updated.join("bundled")).unwrap();
+    let (found, warnings) = discover(&config, &updated, &root.0.join("absent"));
     assert!(warnings.is_empty());
     assert!(!found[0].enabled);
     assert_eq!(found[0].settings["roots"], "/custom");
     assert_eq!(found[0].settings["downloads"], "false");
 }
 
+#[cfg(unix)]
 #[test]
 fn bundled_identity_wins_over_duplicates_and_invalid_entries_are_isolated() {
     let root = Fixture::new("discover");
-    let bundled = root.install("bundled");
+    let bundled = root.install("bundled/stock");
     let external = root.0.join("plugins");
     fs::create_dir(&external).unwrap();
     let other = Fixture(external);
@@ -156,8 +164,7 @@ fn bundled_identity_wins_over_duplicates_and_invalid_entries_are_isolated() {
     write_manifest(&unsafe_dir, invalid);
     let huge = other.install("oversize");
     fs::write(huge.join("manifest.json"), vec![b' '; 65537]).unwrap();
-    let bytes = serde_json::to_vec(&manifest()).unwrap();
-    let (found, warnings) = discover(&Config::default(), &[(&bundled, &bytes)], &other.0);
+    let (found, warnings) = discover(&Config::default(), &root.0, &other.0);
     assert_eq!(warnings.len(), 3);
     assert_eq!(found.len(), 1);
     assert!(found[0].enabled && found[0].global);
@@ -177,7 +184,7 @@ fn executable_symlink_is_rejected_even_with_a_safe_filename() {
     let outside = root.0.join("target");
     fs::rename(&file, &outside).unwrap();
     std::os::unix::fs::symlink(outside, file).unwrap();
-    let (found, warnings) = discover(&Config::default(), &[], &root.0);
+    let (found, warnings) = discover(&Config::default(), &root.0.join("absent"), &root.0);
     assert!(found.is_empty());
     assert_eq!(warnings.len(), 1);
 }

@@ -44,7 +44,7 @@ impl Draft {
             list = list.push(container(plugins).padding([gap::SM, gap::MD]));
         }
         for (i, p) in self.plugins.iter().enumerate() {
-            let glyph = crate::display::plugin_icon(&p.manifest.id);
+            let glyph = crate::display::plugin_icon(p.manifest.host.icon);
             list = list.push(tab(&p.manifest.name, glyph, Some(i), current == Some(i)));
         }
         let insets = scrollbar::insets(gap::SM, uikit::container::CARD_RADIUS);

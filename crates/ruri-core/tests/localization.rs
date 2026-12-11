@@ -64,6 +64,7 @@ fn localized_commands_are_searchable_without_starting_a_worker() {
         (Language::En, "Search Files"),
     ] {
         let plugin = Plugin {
+            bundled: true,
             manifest: manifest.clone().localized(language),
             executable: Default::default(),
             settings: Default::default(),

@@ -7,7 +7,11 @@ use ruri_protocol::{Command, Mode};
 
 #[test]
 fn emoji_grid_uses_the_configured_width_and_resets_paging_on_input() {
-    let mut app = app(&["ruri.emoji"]);
+    let mut app = app(&["example.symbols"]);
+    app.plugins[0].manifest.host.grid = Some(ruri_protocol::SymbolGrid {
+        columns: "columns".into(),
+        categories: vec!["All".into(), "Arrows".into()],
+    });
     app.plugins[0].settings.insert("columns".into(), "6".into());
     app.config.debounce_ms = 0;
     let mut item = app.session.search.results[0].item.clone();
@@ -20,7 +24,7 @@ fn emoji_grid_uses_the_configured_width_and_resets_paging_on_input() {
             item.clone()
         })
         .collect();
-    reply(&mut app, "ruri.emoji", batch(id, entries));
+    reply(&mut app, "example.symbols", batch(id, entries));
     let _ = app.step(1, 0);
     let _ = app.step(0, 1);
     assert_eq!(app.session.search.selected, 7);

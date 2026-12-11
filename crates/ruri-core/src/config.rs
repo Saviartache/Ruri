@@ -1,21 +1,26 @@
 //! Bounded configuration files and plugin discovery before daemon startup.
 use crate::Plugin;
-use ruri_protocol::{Binding, Manifest, Permission, Settings, language, tr};
+use ruri_protocol::{Binding, Permission, Settings, tr};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
+mod compatibility;
+mod discovery;
 #[cfg(any(windows, test))]
 mod dll;
-#[cfg(windows)]
-pub use dll::discover_windows;
+mod resolve;
+pub use discovery::discover;
+#[cfg(all(test, target_os = "macos"))]
+#[path = "../tests/config/macos.rs"]
+mod macos_tests;
 
 const CONFIG_LIMIT: usize = 1024 * 1024;
 const MANIFEST_LIMIT: usize = 64 * 1024;
 
-/// Persist only explicit choices. Changing a plugin's contract requires fresh consent.
+/// Persist only explicit choices. Changing an external contract requires fresh consent.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct Preference {
     version: String,
@@ -24,6 +29,8 @@ struct Preference {
     enabled: bool,
     global: bool,
     settings: Settings,
+    #[serde(default)]
+    bundled: Option<bool>,
     #[serde(default)]
     bindings: BTreeMap<String, Binding>,
 }
@@ -53,22 +60,32 @@ impl Default for Config {
     }
 }
 
-fn read(path: &Path, limit: usize) -> io::Result<Vec<u8>> {
-    if !path.symlink_metadata()?.is_file() {
-        return Err(io::Error::other(tr(
-            "expected regular file",
-            "нужен обычный файл",
-        )));
+fn plain(path: &Path) -> io::Result<fs::Metadata> {
+    let metadata = path.symlink_metadata()?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if metadata.file_attributes() & 0x400 != 0 {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
     }
-    let mut buffer = Vec::new();
+    if metadata.is_symlink() {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    Ok(metadata)
+}
+
+fn read(path: &Path, limit: usize) -> io::Result<Vec<u8>> {
+    let metadata = plain(path)?;
+    if !metadata.is_file() || metadata.len() > limit as u64 {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    let mut buffer = Vec::with_capacity(metadata.len() as usize);
     File::open(path)?
         .take(limit as u64 + 1)
         .read_to_end(&mut buffer)?;
     if buffer.len() > limit {
-        return Err(io::Error::other(tr(
-            "file too large",
-            "файл слишком большой",
-        )));
+        return Err(io::ErrorKind::InvalidData.into());
     }
     Ok(buffer)
 }
@@ -118,6 +135,7 @@ impl Config {
                     enabled: plugin.enabled,
                     global: plugin.global,
                     settings: plugin.settings.clone(),
+                    bundled: Some(plugin.bundled),
                     bindings: m
                         .commands
                         .iter()
@@ -158,209 +176,29 @@ impl Config {
         }
         result
     }
-
-    fn resolve(
-        &self,
-        dir: &Path,
-        bytes: &[u8],
-        bundled: bool,
-        library: Option<&std::ffi::OsStr>,
-    ) -> Result<Plugin, String> {
-        let mut manifest: Manifest = serde_json::from_slice(bytes)
-            .map_err(|_| tr("Invalid manifest JSON", "Ошибка JSON в манифесте плагина"))?;
-        let file = manifest.validate()?;
-        let base = dir
-            .canonicalize()
-            .map_err(|_| tr("Missing plugin folder", "Папка плагина не найдена"))?;
-        let executable = base.join(file);
-        let valid_entry = match library {
-            Some(name) => name == file && file.ends_with(".dll"),
-            None => !cfg!(windows) || file.ends_with(".exe"),
-        };
-        if !valid_entry
-            || !executable.symlink_metadata().is_ok_and(|m| m.is_file())
-            || executable.canonicalize().ok().as_ref() != Some(&executable)
-        {
-            let error = tr(
-                "Missing or unsafe executable for",
-                "Отсутствует или небезопасен файл плагина",
-            );
-            return Err(format!("{error} {}", manifest.id));
-        }
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            if library.is_none()
-                && !executable
-                    .metadata()
-                    .is_ok_and(|m| m.permissions().mode() & 0o111 != 0)
-            {
-                return Err(tr("Plugin is not executable", "Нет прав на запуск плагина").into());
-            }
-        }
-        let bundled_files = bundled && manifest.id == "ruri.files";
-        if bundled && manifest.id == "ruri.system" && !cfg!(windows) {
-            manifest
-                .commands
-                .retain(|c| !matches!(c.id.as_str(), "clipboard" | "snap_layouts"));
-        }
-        if bundled && manifest.id == "ruri.clipboard" && !cfg!(target_os = "linux") {
-            manifest.settings.retain(|f| f.id != "wayland");
-        }
-        let pref = self.plugins.get(&manifest.id).filter(|p| {
-            // Moving a trusted bundle must not re-enable disabled sources or drop exclusions.
-            (p.executable == executable
-                || (bundled && p.executable.file_name() == executable.file_name()))
-                && p.version == manifest.version
-                && p.permissions == manifest.permissions
-        });
-        let mut settings = Settings::new();
-        if let Some(pref) = pref {
-            for command in &mut manifest.commands {
-                if let Some(binding) = pref.bindings.get(&command.id) {
-                    command.binding = binding.clone();
-                }
-            }
-        }
-        // Existing custom-only Files installations must not gain additional search sources.
-        let custom_files = bundled_files
-            && pref
-                .and_then(|p| p.settings.get("roots"))
-                .is_some_and(|roots| !roots.trim().is_empty());
-        for field in &manifest.settings {
-            let saved = pref.and_then(|p| p.settings.get(&field.id));
-            let default = if custom_files
-                && matches!(
-                    field.id.as_str(),
-                    "applications" | "desktop" | "documents" | "downloads"
-                ) {
-                "false"
-            } else {
-                &field.default
-            };
-            let value = saved.map_or(default, String::as_str);
-            settings.insert(field.id.clone(), value.to_owned());
-        }
-        Ok(Plugin {
-            enabled: pref.map_or(bundled, |p| p.enabled),
-            global: pref.map_or(bundled && manifest.global_search, |p| p.global),
-            manifest: manifest.localized(language()),
-            executable,
-            settings,
-        })
-    }
 }
 
-/// Scan direct children only. External installations are disabled until explicitly enabled.
-pub fn discover(
-    config: &Config,
-    bundled: &[(&Path, &[u8])],
-    user: &Path,
-) -> (Vec<Plugin>, Vec<String>) {
-    let mut installed: Vec<_> = bundled
-        .iter()
-        .map(|(dir, bytes)| config.resolve(dir, bytes, true, None))
-        .collect();
-    migrate_applications(config, installed.iter_mut().filter_map(|p| p.as_mut().ok()));
-    collect_plugins(config, installed, user)
+#[cfg(target_os = "macos")]
+fn app_contents<'a>(directory: &'a Path, leaf: &str) -> Option<&'a Path> {
+    let contents = directory.parent()?;
+    (directory.file_name()? == leaf
+        && contents.file_name()? == "Contents"
+        && contents.parent()?.extension()? == "app")
+        .then_some(contents)
 }
 
-fn migrate_applications<'a>(config: &Config, plugins: impl Iterator<Item = &'a mut Plugin>) {
-    let mut files = None;
-    let mut apps = None;
-    for plugin in plugins {
-        match plugin.manifest.id.as_str() {
-            "ruri.files" => files = Some(plugin),
-            "ruri.applications" => apps = Some(plugin),
-            _ => {}
-        }
+fn installation_root(exe: &Path) -> io::Result<PathBuf> {
+    let directory = exe.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    #[cfg(target_os = "macos")]
+    if let Some(contents) = app_contents(directory, "MacOS") {
+        return Ok(contents.join("Resources"));
     }
-    let (Some(files), Some(apps)) = (files, apps) else {
-        return;
-    };
-    if !config.plugins.contains_key("ruri.applications") && apps.enabled {
-        apps.enabled = files.enabled
-            && files
-                .settings
-                .get("applications")
-                .is_some_and(|s| s == "true");
-        apps.global = files.global;
-        if let Some(exclusions) = files.settings.get("exclusions") {
-            apps.settings
-                .insert("exclusions".into(), exclusions.clone());
-        }
-    }
-    files.manifest.settings.retain(|f| f.id != "applications");
-    files.manifest.description = ruri_protocol::tr(
-        "Search indexed files and folders",
-        "Поиск по проиндексированным файлам и папкам",
-    )
-    .into();
+    Ok(directory.to_owned())
 }
 
-fn collect_plugins(
-    config: &Config,
-    installed: impl IntoIterator<Item = Result<Plugin, String>>,
-    user: &Path,
-) -> (Vec<Plugin>, Vec<String>) {
-    let mut warnings = Vec::new();
-    let mut plugins = BTreeMap::new();
-    let mut add = |result: Result<Plugin, String>| match result {
-        Ok(p) if plugins.contains_key(&p.manifest.id) => {
-            let error = tr("Duplicate plugin", "Дубликат плагина");
-            warnings.push(format!("{error} {}", p.manifest.id));
-        }
-        Ok(p) => {
-            plugins.insert(p.manifest.id.clone(), p);
-        }
-        Err(e) => warnings.push(e),
-    };
-    for plugin in installed {
-        add(plugin);
-    }
-    match user.read_dir() {
-        Ok(entries) => {
-            let mut entries: Vec<_> = entries.take(65).collect();
-            entries.sort_by_key(|e| e.as_ref().ok().map(|d| d.file_name()));
-            if entries.len() > 64 {
-                add(Err(tr(
-                    "Too many plugin directories",
-                    "Слишком много папок с плагинами",
-                )
-                .into()));
-            } else {
-                for entry in entries {
-                    match entry {
-                        Ok(dir) if dir.file_type().is_ok_and(|t| t.is_dir()) => {
-                            let path = dir.path();
-                            add(read(&path.join("manifest.json"), MANIFEST_LIMIT)
-                                .map_err(|_| {
-                                    tr(
-                                        "Unreadable plugin manifest",
-                                        "Не удалось прочитать манифест плагина",
-                                    )
-                                    .to_string()
-                                })
-                                .and_then(|bytes| config.resolve(&path, &bytes, false, None)));
-                        }
-                        Err(_) => add(Err(tr(
-                            "Cannot inspect plugin directory",
-                            "Не удалось проверить папку плагина",
-                        )
-                        .into())),
-                        _ => {}
-                    }
-                }
-            }
-        }
-        Err(e) if e.kind() != io::ErrorKind::NotFound => add(Err(tr(
-            "Cannot read plugins",
-            "Не удалось прочитать список плагинов",
-        )
-        .into())),
-        _ => {}
-    }
-    (plugins.into_values().collect(), warnings)
+/// Plugin installation root. Signed macOS packages stage plugins as app resources.
+pub fn installation_dir() -> io::Result<PathBuf> {
+    installation_root(&std::env::current_exe()?.canonicalize()?)
 }
 
 /// User settings and standalone plugins share the application's private directory.

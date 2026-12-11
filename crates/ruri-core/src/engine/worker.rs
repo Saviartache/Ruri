@@ -17,22 +17,12 @@ struct Worker {
 }
 
 pub(super) async fn serve(
-    mut plugin: Plugin,
+    plugin: Plugin,
     input: mpsc::Receiver<Call>,
     output: mpsc::Sender<Event>,
     wake: Arc<Notify>,
     starts: Arc<Semaphore>,
 ) {
-    let background = match plugin.manifest.id.as_str() {
-        "ruri.clipboard" => Some("record"),
-        "ruri.calendar" => Some("prompt"),
-        _ => None,
-    };
-    if let Some(key) = background
-        && !plugin.settings.get(key).is_some_and(|s| s == "true")
-    {
-        plugin.manifest.lifecycle = Lifecycle::IdleTimeout;
-    }
     let mut warm = matches!(plugin.manifest.lifecycle, Lifecycle::Persistent);
     let mut worker = Worker {
         plugin,

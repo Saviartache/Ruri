@@ -9,11 +9,20 @@ fn shift(index: usize, delta: isize, len: usize) -> usize {
 }
 
 impl App {
+    pub(super) fn plugin(&self, id: &str) -> Option<&Plugin> {
+        self.plugins.iter().find(|p| p.manifest.id == id)
+    }
+
     pub(super) fn plugin_name<'a>(&'a self, id: &'a str) -> &'a str {
-        self.plugins
-            .iter()
-            .find(|p| p.manifest.id == id)
-            .map_or(id, |p| &p.manifest.name)
+        self.plugin(id).map_or(id, |p| &p.manifest.name)
+    }
+
+    pub(super) fn uses_foreground_window(&self, id: &str) -> bool {
+        self.plugin(id).is_some_and(|p| {
+            p.manifest
+                .permissions
+                .contains(&ruri_protocol::Permission::ForegroundWindow)
+        })
     }
 
     pub(super) fn actions(&self) -> &[Action] {
@@ -146,7 +155,9 @@ impl App {
             self.confirmation = Some((action.title, plugin, method));
         } else {
             if let Method::CommandExecute(c) = &method
-                && commands::needs_previous_focus(&plugin, &c.action_id)
+                && self
+                    .plugin(&plugin)
+                    .is_some_and(|p| p.manifest.needs_previous_focus(&c.action_id))
             {
                 let hide = self.control(Control::Hide);
                 self.invoke(plugin, method);
@@ -171,10 +182,7 @@ impl App {
             | Method::ViewPage(v) => v,
             _ => return,
         };
-        if matches!(
-            plugin.as_str(),
-            "ruri.windows" | "ruri.system" | "ruri.applications"
-        ) {
+        if self.uses_foreground_window(&plugin) {
             call.target_window = self.target.and_then(ruri_platform::Target::handle);
         }
         let call = call.clone();

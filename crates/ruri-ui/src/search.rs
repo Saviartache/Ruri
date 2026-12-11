@@ -11,10 +11,6 @@ fn first_result() -> Task<Message> {
     operation::snap_to("results", operation::RelativeOffset::START)
 }
 
-fn native(plugin: &str) -> bool {
-    matches!(plugin, "ruri.windows" | "ruri.system" | "ruri.applications")
-}
-
 impl App {
     pub(super) fn send(&mut self, command: Instruction) -> bool {
         if self.engine.try_send(command).is_err() {
@@ -55,7 +51,7 @@ impl App {
                     let name = self.plugin_name(&plugin);
                     self.notice
                         .show(NeonStatus::Error, format!("{name} · {message}"));
-                    if id != 0 && native(&plugin) {
+                    if id != 0 && id != self.session.search.generation {
                         return self.show_response();
                     }
                 }
@@ -85,7 +81,7 @@ impl App {
             }
             Response::Failure { id, error } if self.finish(&plugin, id) => {
                 self.notice.show(NeonStatus::Error, error.message);
-                if native(&plugin) {
+                if id != self.session.search.generation {
                     return self.show_response();
                 }
             }
@@ -127,7 +123,12 @@ impl App {
     fn outcome(&mut self, plugin: String, mut call: Invocation, result: Outcome) -> Task<Message> {
         let replace = matches!(result, Outcome::ReplaceView(_) | Outcome::UpdateView(_));
         let update = matches!(result, Outcome::UpdateView(_));
-        let native_action = native(&plugin) || (plugin == "ruri.files" && call.action_id == "open");
+        let dismiss = self.plugin(&plugin).is_some_and(|p| {
+            let host = &p.manifest.host;
+            host.background_commands
+                || host.dismiss_actions.contains(&call.action_id)
+                || (host.shortcut_list.is_some() && call.action_id.starts_with("shortcut."))
+        });
         match result {
             Outcome::RefreshSearch(text) => {
                 self.editors.clear();
@@ -140,7 +141,7 @@ impl App {
                 self.practice = Some(practice::Practice::new(lines));
                 return self.resize();
             }
-            Outcome::None if native_action => {
+            Outcome::None if dismiss => {
                 self.session.pages.clear();
                 self.editors.clear();
                 return self.control(Control::Hide);
@@ -148,9 +149,7 @@ impl App {
             Outcome::None | Outcome::Ready { .. } => {}
             Outcome::Notification(text) => {
                 self.notice.show(NeonStatus::Info, text);
-                if native_action {
-                    return self.show_response();
-                }
+                return self.show_response();
             }
             Outcome::RequestConfirmation { message, action_id } => {
                 call.action_id = action_id;
@@ -203,7 +202,7 @@ impl App {
                 self.preferences = None;
                 self.editors.push(fields::editors(&page));
                 self.session.pages.push(page);
-                if native_action && !self.window.visible {
+                if !self.window.visible {
                     return self.show_response();
                 }
                 return self.resize();

@@ -15,6 +15,8 @@ use tokio::task::JoinSet;
 use tokio::time::timeout;
 
 const CONTROL: u64 = 1 << 63;
+/// Windows launch shortcuts run independently of foreground requests and their cancellation.
+pub const NATIVE_LAUNCH: u64 = CONTROL >> 1;
 const MAX_ACTIVE: usize = 4;
 const MAX_TOTAL: usize = 16;
 type Fault = &'static str;
@@ -110,6 +112,7 @@ impl Mailbox {
 }
 
 struct Group {
+    dormant: HashMap<String, Plugin>,
     actors: HashMap<String, Mailbox>,
     jobs: JoinSet<()>,
     slots: Arc<Semaphore>,
@@ -118,34 +121,46 @@ struct Group {
 
 impl Group {
     fn start(plugins: Vec<Plugin>, output: &mpsc::Sender<Event>) -> Self {
-        let mut jobs = JoinSet::new();
-        let mut actors = HashMap::new();
-        let starts = Arc::new(Semaphore::new(2));
-        for plugin in plugins.into_iter().filter(|p| p.enabled) {
-            let (input, calls) = mpsc::channel(MAX_ACTIVE);
-            let wake = Arc::new(Notify::new());
-            actors.insert(
-                plugin.manifest.id.clone(),
-                Mailbox {
-                    input,
-                    active: HashMap::new(),
-                    wake: wake.clone(),
-                },
-            );
-            jobs.spawn(worker::serve(
-                plugin,
-                calls,
-                output.clone(),
-                wake,
-                starts.clone(),
-            ));
-        }
-        Self {
-            actors,
-            jobs,
+        let mut group = Self {
+            dormant: HashMap::new(),
+            actors: HashMap::new(),
+            jobs: JoinSet::new(),
             slots: Arc::new(Semaphore::new(MAX_TOTAL)),
-            starts,
+            starts: Arc::new(Semaphore::new(2)),
+        };
+        for mut plugin in plugins.into_iter().filter(|p| p.enabled) {
+            if let Some(key) = &plugin.manifest.host.persistent_when
+                && !plugin.settings.get(key).is_some_and(|s| s == "true")
+            {
+                plugin.manifest.lifecycle = ruri_protocol::Lifecycle::IdleTimeout;
+            }
+            if plugin.manifest.lifecycle == ruri_protocol::Lifecycle::Persistent {
+                group.activate(plugin, output);
+            } else {
+                group.dormant.insert(plugin.manifest.id.clone(), plugin);
+            }
         }
+        group
+    }
+
+    fn activate(&mut self, plugin: Plugin, output: &mpsc::Sender<Event>) {
+        let (input, calls) = mpsc::channel(MAX_ACTIVE);
+        let wake = Arc::new(Notify::new());
+        self.actors.insert(
+            plugin.manifest.id.clone(),
+            Mailbox {
+                input,
+                active: HashMap::new(),
+                wake: wake.clone(),
+            },
+        );
+        self.jobs.spawn(worker::serve(
+            plugin,
+            calls,
+            output.clone(),
+            wake,
+            self.starts.clone(),
+        ));
     }
 
     async fn stop(mut self) {
@@ -184,6 +199,9 @@ pub async fn run(
         match command {
             Some(Instruction::Call { plugin, request }) => {
                 let id = request.id;
+                if let Some(provider) = group.dormant.remove(&plugin) {
+                    group.activate(provider, &output);
+                }
                 let result = group
                     .actors
                     .get_mut(&plugin)

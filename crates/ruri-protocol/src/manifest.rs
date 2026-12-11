@@ -1,4 +1,4 @@
-use crate::{Field, Kind, VERSION, tr};
+use crate::{Field, HostFeatures, Kind, VERSION, tr};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 
@@ -22,6 +22,10 @@ pub enum Permission {
     ClipboardWrite,
     #[serde(rename = "host.paste")]
     Paste,
+    #[serde(rename = "host.foreground_window")]
+    ForegroundWindow,
+    #[serde(rename = "host.shortcut_list")]
+    ShortcutList,
 }
 
 /// Search commands enter a scoped session. Actions execute immediately on selection.
@@ -57,6 +61,8 @@ pub struct Binding {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Manifest {
+    #[serde(default, skip_serializing_if = "crate::Compatibility::is_empty")]
+    pub compatibility: crate::Compatibility,
     pub id: String,
     pub name: String,
     pub description: String,
@@ -66,6 +72,8 @@ pub struct Manifest {
     #[serde(default)]
     pub architectures: Vec<String>,
     pub lifecycle: Lifecycle,
+    #[serde(default)]
+    pub host: HostFeatures,
     #[serde(default)]
     pub global_search: bool,
     #[serde(default)]
@@ -82,11 +90,30 @@ pub struct Manifest {
     pub en: BTreeMap<String, String>,
 }
 
-fn identifier(s: &str) -> bool {
+pub(crate) fn identifier(s: &str) -> bool {
     (1..=96).contains(&s.len())
         && s.as_bytes()[0].is_ascii_alphanumeric()
         && s.bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+}
+
+fn entrypoint(os: &str, filename: &str) -> bool {
+    if !identifier(os) || !identifier(filename) || filename.ends_with('.') {
+        return false;
+    }
+    if os != "windows" {
+        return true;
+    }
+    let stem = filename
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .to_ascii_uppercase();
+    !matches!(stem.as_str(), "CON" | "NUL" | "PRN" | "AUX")
+        && !matches!(
+            stem.as_bytes(),
+            [b'C', b'O', b'M', b'0'..=b'9'] | [b'L', b'P', b'T', b'0'..=b'9']
+        )
 }
 
 pub(crate) fn unique<'a>(ids: impl Iterator<Item = &'a str>) -> bool {
@@ -109,21 +136,38 @@ impl Manifest {
             .into());
         }
         if !identifier(&self.id)
+            || !self.compatibility.valid(self)
             || self.name.trim().is_empty()
             || self.name.len() > 128
             || self.version.trim().is_empty()
+            || self.version.len() > 128
+            || self.description.len() > 2048
+            || self.architectures.len() > 16
+            || !unique(self.architectures.iter().map(String::as_str))
+            || self
+                .permissions
+                .iter()
+                .enumerate()
+                .any(|(i, p)| self.permissions[..i].contains(p))
             || self.commands.len() > 96
             || self.settings.len() > 32
             || self.aliases.len() > 16
             || !unique(self.aliases.iter().map(String::as_str))
             || !unique(self.commands.iter().map(|c| c.id.as_str()))
             || !unique(self.settings.iter().map(|f| f.id.as_str()))
-            || self.commands.iter().any(|c| c.title.trim().is_empty())
+            || self.commands.iter().any(|c| {
+                c.title.trim().is_empty() || c.title.len() > 256 || c.description.len() > 2048
+            })
             || self
                 .settings
                 .iter()
-                .any(|f| f.kind == Kind::Password || !f.valid())
-            || !self.entrypoint.values().all(|v| identifier(v))
+                .any(|f| f.kind == Kind::Password || !f.valid() || !f.valid_default())
+            || self.entrypoint.len() > 16
+            || !self
+                .entrypoint
+                .iter()
+                .all(|(os, file)| entrypoint(os, file))
+            || !self.valid_features()
         {
             return Err(tr("invalid plugin manifest", "некорректный манифест плагина").into());
         }

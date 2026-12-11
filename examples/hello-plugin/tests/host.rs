@@ -32,7 +32,7 @@ impl Installation {
     fn scan(&self) -> Vec<Plugin> {
         let (config, warning) = Config::load(&self.0.join("settings.json")).unwrap();
         assert!(warning.is_none());
-        let (plugins, warnings) = discover(&config, &[], &self.0.join("plugins"));
+        let (plugins, warnings) = discover(&config, &self.0, &self.0.join("plugins"));
         assert!(warnings.is_empty(), "{warnings:?}");
         assert_eq!(plugins.len(), 1);
         assert_eq!(plugins[0].manifest.id, ID);

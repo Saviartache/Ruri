@@ -8,6 +8,7 @@ fn app(ids: &[&str]) -> App {
     let plugins = ids
         .iter()
         .map(|&id| Plugin {
+            bundled: false,
             manifest: Manifest {
                 id: id.into(),
                 name: id.into(),
@@ -19,6 +20,8 @@ fn app(ids: &[&str]) -> App {
                 entrypoint: BTreeMap::new(),
                 architectures: vec![],
                 lifecycle: Lifecycle::OnDemand,
+                host: Default::default(),
+                compatibility: Default::default(),
                 global_search: true,
                 aliases: vec![],
                 permissions: vec![],

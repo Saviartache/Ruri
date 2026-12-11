@@ -25,10 +25,10 @@ trap 'rm -rf -- "$stage"' EXIT
 # Compress only the executable so each DLL's manifest stays readable before launch.
 upx --best --lzma -o "$stage/ruri.exe" "$release/ruri.exe"
 upx -t "$stage/ruri.exe"
-stage_dlls "$release" "$stage/plugins"
+stage_dlls "$release" "$stage/bundled"
 
-(cd "$stage" && zip -qX "$archive" ruri.exe plugins/*.dll)
+(cd "$stage" && zip -qX "$archive" ruri.exe bundled/*.dll)
 unzip -tq "$stage/$archive"
-[[ $(unzip -Z1 "$stage/$archive" | wc -l) -eq 11 ]] || { echo 'Incomplete Windows ZIP' >&2; exit 1; }
+[[ $(unzip -Z1 "$stage/$archive" | wc -l) -eq $((${#plugins[@]} + 1)) ]] || { echo 'Incomplete Windows ZIP' >&2; exit 1; }
 mv -f -- "$stage/$archive" "dist/$archive"
 printf 'Created %s/dist/%s\n' "$PWD" "$archive"

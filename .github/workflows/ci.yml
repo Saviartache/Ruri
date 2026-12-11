@@ -57,18 +57,20 @@ jobs:
           path: ${{ runner.temp }}/ruri-${{ runner.os }}-${{ runner.arch }}.tar.gz
           archive: false
           if-no-files-found: error
+      - name: Stage Windows plugins
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          source scripts/plugins.sh
+          stage="$RUNNER_TEMP/Ruri build"
+          stage_dlls target/release "$stage/bundled"
+          cp target/release/ruri.exe "$stage/"
       - name: Package Windows plugins and verify every worker
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           ./target/release/ruri.exe --version
           $stage = Join-Path $env:RUNNER_TEMP "Ruri build"
-          New-Item -ItemType Directory "$stage/plugins" | Out-Null
-          Copy-Item target/release/ruri.exe $stage
-          foreach ($plugin in Get-Content scripts/plugins.txt) {
-            if ($plugin -cnotmatch '^[a-z][a-z0-9_]*$') { throw 'Invalid plugin name' }
-            Copy-Item "target/release/ruri_$plugin.dll" "$stage/plugins/ruri-$plugin.dll"
-          }
           $archive = "$env:RUNNER_TEMP/ruri-windows.zip"
           Compress-Archive -Path "$stage/*" -DestinationPath $archive
           $bundle = Join-Path $env:RUNNER_TEMP "Тест Ruri"

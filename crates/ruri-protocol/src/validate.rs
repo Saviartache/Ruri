@@ -1,6 +1,18 @@
 use crate::{Action, Field, Kind, Outcome, Response, SearchResult, View, manifest::unique};
 
 impl Field {
+    pub(crate) fn valid_default(&self) -> bool {
+        if self.default.is_empty() {
+            return true;
+        }
+        match &self.kind {
+            Kind::Select(options) => options.contains(&self.default),
+            Kind::Checkbox | Kind::Toggle => matches!(self.default.as_str(), "true" | "false"),
+            Kind::Number => self.default.parse::<f64>().is_ok_and(f64::is_finite),
+            _ => true,
+        }
+    }
+
     pub(crate) fn valid(&self) -> bool {
         (1..=256).contains(&self.title.len())
             && self.default.len() <= 65536

@@ -3,6 +3,17 @@ use ruri_protocol::{Command, Mode};
 
 fn launch(plugin: &str, action: &str) -> App {
     let mut app = app(&[plugin]);
+    let manifest = &mut app.plugins[0].manifest;
+    manifest.host.background_commands = true;
+    manifest
+        .permissions
+        .push(ruri_protocol::Permission::ForegroundWindow);
+    if matches!(action, "clipboard" | "snap_layouts") {
+        manifest
+            .host
+            .previous_focus
+            .insert(action.into(), vec![std::env::consts::OS.into()]);
+    }
     app.plugins[0].manifest.commands.push(Command {
         id: action.into(),
         title: action.into(),

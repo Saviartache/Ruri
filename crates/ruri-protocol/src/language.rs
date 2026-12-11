@@ -81,6 +81,11 @@ impl Manifest {
         for field in &mut self.settings {
             translate(&mut field.title, 256);
         }
+        if let Some(grid) = &mut self.host.grid {
+            for label in &mut grid.categories {
+                translate(label, 256);
+            }
+        }
         labels.retain(|key, label| {
             label.len() <= 512
                 && !label.trim().is_empty()

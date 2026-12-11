@@ -3,6 +3,8 @@ set -euo pipefail
 
 bundle=${1:?Expected directory containing Ruri and its workers}
 source scripts/plugins.sh
+installed="$bundle/bundled"
+if [[ -d "$bundle/Ruri.app" ]]; then installed="$bundle/Ruri.app/Contents/Resources/bundled"; fi
 profile=$(mktemp -d "${TMPDIR:-/tmp}/ruri-profile.XXXXXXXX")
 trap 'if [[ -n ${pid:-} ]]; then kill "$pid" 2>/dev/null || true; fi; rm -rf -- "$profile"' EXIT
 export HOME="$profile" XDG_CONFIG_HOME="$profile/config" XDG_DATA_HOME="$profile/data"
@@ -46,13 +48,15 @@ exercise() {
 
 for name in "${plugins[@]}"; do
     worker="$bundle/ruri-$name"
-    [[ -x "$worker" ]] || { echo "Missing executable: $name" >&2; exit 1; }
+    manifest="$installed/$name/manifest.json"
+    cmp "plugins/$name/manifest.json" "$manifest"
+    [[ -x "$worker" && "$worker" -ef "$installed/$name/ruri-$name" ]] || { echo "Missing executable: $name" >&2; exit 1; }
     request=$(jq -ce '
         [.settings[]? | { key: .id, value: (.default // "") }] | from_entries |
         with_entries(if (.key | test("^(applications|desktop|documents|downloads|media|start_menu|auto_quit|record|wayland|prompt)$"))
                      then .value = "false" else . end) |
         {jsonrpc: "2.0", id: 0, method: "initialize", params: {protocol_version: 1, settings: .}}
-    ' "plugins/$name/manifest.json")
+    ' "$manifest")
     "$worker" <&3 >&4 3>&- 4>&- &
     pid=$!
     rpc "$request" '.id == 0 and .result.ready.protocol_version == 1'

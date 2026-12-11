@@ -1,4 +1,5 @@
-use super::{Config, MANIFEST_LIMIT, discover_windows, manifest};
+use super::super::discovery::discover_windows;
+use super::{Config, MANIFEST_LIMIT, manifest};
 use serde_json::json;
 use std::fs;
 use std::io::Cursor;
@@ -72,7 +73,8 @@ fn descriptor(id: &str, file: &str) -> Vec<u8> {
 #[test]
 fn split_applications_inherits_files_options_only_on_first_install() {
     let dir = std::env::temp_dir().join(format!("ruri-split-{}", std::process::id()));
-    fs::create_dir(&dir).unwrap();
+    let bundled = dir.join("bundled");
+    fs::create_dir_all(&bundled).unwrap();
     let files = include_bytes!("../../../../plugins/files/manifest.json");
     let mut apps: serde_json::Value = serde_json::from_slice(include_bytes!(
         "../../../../plugins/applications/manifest.json"
@@ -83,9 +85,9 @@ fn split_applications_inherits_files_options_only_on_first_install() {
     let mut files: serde_json::Value = serde_json::from_slice(files).unwrap();
     files["entrypoint"][std::env::consts::OS] = json!("ruri-files.dll");
     let files = serde_json::to_vec(&files).unwrap();
-    fs::write(dir.join("ruri-files.dll"), image(&files)).unwrap();
+    fs::write(bundled.join("ruri-files.dll"), image(&files)).unwrap();
     let discover = |config: &Config| {
-        let (found, errors) = discover_windows(config, &dir, &[&files, &apps], &dir.join("none"));
+        let (found, errors) = discover_windows(config, &dir, &dir.join("none"));
         assert!(errors.is_empty(), "{errors:?}");
         found
     };
@@ -97,7 +99,7 @@ fn split_applications_inherits_files_options_only_on_first_install() {
         .insert("applications".into(), "false".into());
     old[0].settings.insert("exclusions".into(), "*.bak".into());
     config.remember(&old);
-    fs::write(dir.join("ruri-applications.dll"), image(&apps)).unwrap();
+    fs::write(bundled.join("ruri-applications.dll"), image(&apps)).unwrap();
     let mut split = discover(&config);
     assert_eq!(split[0].manifest.id, "ruri.applications");
     assert!(!split[0].enabled && !split[0].global);
@@ -109,6 +111,7 @@ fn split_applications_inherits_files_options_only_on_first_install() {
             .iter()
             .all(|f| f.id != "applications")
     );
+    assert_eq!(split[1].initial_settings()["applications"], "false");
     split[0].enabled = true;
     config.remember(&split);
     assert!(discover(&config)[0].enabled);
@@ -118,21 +121,24 @@ fn split_applications_inherits_files_options_only_on_first_install() {
 #[test]
 fn reads_dll_metadata_without_execution_and_limits_trust_to_the_bundle() {
     let dir = std::env::temp_dir().join(format!("ruri-dll-{}", std::process::id()));
-    fs::create_dir(&dir).unwrap();
+    let bundled = dir.join("bundled");
+    let external = dir.join("plugins");
+    fs::create_dir_all(&bundled).unwrap();
+    fs::create_dir(&external).unwrap();
     let trusted = descriptor("stock", "stock.dll");
     let others = [
-        ("stock.dll", trusted.clone()),
         ("a.dll", descriptor("stock", "a.dll")),
         ("other.dll", descriptor("other", "other.dll")),
         ("mismatch.dll", descriptor("redirect", "other.dll")),
         ("copy.dll", trusted.clone()),
     ];
+    fs::write(bundled.join("stock.dll"), image(&trusted)).unwrap();
     for (file, bytes) in others {
-        fs::write(dir.join(file), image(&bytes)).unwrap();
+        fs::write(external.join(file), image(&bytes)).unwrap();
     }
     let user = dir.join("absent");
     let mut config = Config::default();
-    let (mut found, errors) = discover_windows(&config, &dir, &[&trusted], &user);
+    let (mut found, errors) = discover_windows(&config, &dir, &user);
     assert_eq!(errors.len(), 3);
     assert_eq!(found.len(), 2);
     assert_eq!(found[0].manifest.id, "other");
@@ -141,7 +147,11 @@ fn reads_dll_metadata_without_execution_and_limits_trust_to_the_bundle() {
     assert!(found[1].enabled && found[1].global);
     let authorize = |config: &Config, plugin: &super::Plugin| {
         let path = &plugin.executable;
-        config.authorize_library(path, &fs::File::open(path).unwrap(), &[&trusted])
+        config.authorize_library(
+            path,
+            &fs::File::open(path).unwrap(),
+            &dir.canonicalize().unwrap(),
+        )
     };
     assert!(authorize(&config, &found[0]).is_err());
     assert!(authorize(&config, &found[1]).is_ok());
@@ -150,5 +160,14 @@ fn reads_dll_metadata_without_execution_and_limits_trust_to_the_bundle() {
     config.remember(&found);
     assert!(authorize(&config, &found[0]).is_ok());
     assert!(authorize(&config, &found[1]).is_err());
+    let mut old = serde_json::to_value(&config).unwrap();
+    old["plugins"]["other"]
+        .as_object_mut()
+        .unwrap()
+        .remove("bundled");
+    let old = serde_json::from_value(old).unwrap();
+    assert!(authorize(&old, &found[0]).is_err());
+    let (upgraded, _) = discover_windows(&old, &dir, &user);
+    assert!(!upgraded[0].enabled && !upgraded[0].global);
     fs::remove_dir_all(dir).unwrap();
 }

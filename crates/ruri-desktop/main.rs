@@ -3,19 +3,6 @@
 use ruri_core::config::{self, Config, paths};
 use ruri_platform::{Control, acquire};
 
-const PLUGINS: &[&[u8]; 10] = &[
-    include_bytes!("../../plugins/files/manifest.json"),
-    include_bytes!("../../plugins/applications/manifest.json"),
-    include_bytes!("../../plugins/calculator/manifest.json"),
-    include_bytes!("../../plugins/calendar/manifest.json"),
-    include_bytes!("../../plugins/clipboard/manifest.json"),
-    include_bytes!("../../plugins/emoji/manifest.json"),
-    include_bytes!("../../plugins/snippets/manifest.json"),
-    include_bytes!("../../plugins/system/manifest.json"),
-    include_bytes!("../../plugins/typing/manifest.json"),
-    include_bytes!("../../plugins/windows/manifest.json"),
-];
-
 #[cfg(test)]
 #[path = "tests/bundle/mod.rs"]
 mod tests;
@@ -33,8 +20,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let path = std::path::Path::new(&path);
             let (settings, _) = paths()?;
             let (config, _) = Config::load(&settings)?;
-            ruri_platform::run_plugin_host(path, |file| {
-                config.authorize_library(path, file, PLUGINS)
+            let install = config::installation_dir()?;
+            ruri_platform::run_plugin_host(path, |canonical, file| {
+                config.authorize_library(canonical, file, &install)
             })?;
             return Ok(());
         }
@@ -53,13 +41,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if std::env::var("RURI_PROFILE").as_deref() == Ok("close") {
         config.keep_window = false;
     }
-    let exe = std::env::current_exe()?.canonicalize()?;
-    let dir = exe.parent().ok_or("missing installation directory")?;
-    #[cfg(windows)]
-    let (plugins, mut warnings) =
-        config::discover_windows(&config, &dir.join("plugins"), PLUGINS, &user);
-    #[cfg(not(windows))]
-    let (plugins, mut warnings) = config::discover(&config, &PLUGINS.map(|m| (dir, m)), &user);
+    let (plugins, mut warnings) = config::discover(&config, &config::installation_dir()?, &user);
     warnings.extend(warning);
     ruri_ui::run(instance, command, path, config, plugins, warnings)?;
     Ok(())
