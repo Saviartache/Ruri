@@ -9,6 +9,8 @@ use uikit::widgets::{Badge, Card, Selectable, Slider, TextInput, Toggle};
 
 mod plugin;
 
+const NAVIGATION_WIDTH: f32 = 232.0;
+
 impl Draft {
     pub(crate) fn view(&self) -> Element<'_> {
         let current = self.selected.plugin();
@@ -24,7 +26,7 @@ impl Draft {
             .direction(scrollbar::vertical())
             .style(scrollbar::style());
         row![self.navigation(current), details]
-            .padding(iced::padding::left(gap::LG))
+            .padding(iced::padding::left(gap::SM))
             .height(Fill)
             .into()
     }
@@ -45,14 +47,17 @@ impl Draft {
             let glyph = crate::display::plugin_icon(&p.manifest.id);
             list = list.push(tab(&p.manifest.name, glyph, Some(i), current == Some(i)));
         }
-        let sections = scrollable(list.padding(scrollbar::symmetric(gap::XS)))
+        let insets = scrollbar::insets(gap::SM, uikit::container::CARD_RADIUS);
+        let sections = scrollable(list.padding(insets.content))
             .id(scroll::NAV)
             .height(Fill)
             .direction(scrollbar::vertical())
             .style(scrollbar::style());
-        container(Card::new(sections).w(172.0).h(Fill).padding(gap::XS))
-            .padding([gap::MD, 0.0])
-            .into()
+        let card = Card::new(sections)
+            .w(NAVIGATION_WIDTH)
+            .h(Fill)
+            .padding(insets.around);
+        container(card).padding([gap::MD, 0.0]).into()
     }
 
     fn general(&self) -> Element<'_> {
@@ -120,7 +125,10 @@ impl Draft {
 fn tab(name: &str, glyph: char, index: Option<usize>, active: bool) -> Element<'_> {
     let line = row![
         icon(glyph).size(gap::XL).line_height(1.0),
-        label(name).width(Fill)
+        text(name)
+            .size(type_scale::TITLE)
+            .wrapping(text::Wrapping::None)
+            .width(Fill)
     ]
     .spacing(gap::SM)
     .align_y(Center);
