@@ -3340,6 +3340,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3512,7 +3513,7 @@ dependencies = [
 
 [[package]]
 name = "rust-ui-kit"
-version = "0.23.0"
+version = "0.24.0"
 dependencies = [
  "iced",
 ]

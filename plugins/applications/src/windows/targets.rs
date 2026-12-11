@@ -1,4 +1,4 @@
-use ruri_plugin_sdk::tr;
+use ruri_plugin_sdk::{Outcome, RpcError, tr};
 use std::ffi::OsString;
 use std::os::windows::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
@@ -82,7 +82,7 @@ unsafe extern "system" fn inspect(hwnd: HWND, data: isize) -> i32 {
     1
 }
 
-fn launch(path: &Path, mode: &str) {
+pub(crate) fn shortcut(path: &Path, mode: &str) -> Result<Outcome, RpcError> {
     let mut lookup = Lookup {
         path,
         found: null_mut(),
@@ -93,16 +93,14 @@ fn launch(path: &Path, mode: &str) {
     }
     let hwnd = lookup.found;
     if hwnd.is_null() {
+        // Recheck the file after the window enumeration, immediately before shell execution.
         if !ruri_app_catalog::valid_path(path, false) || open::that(path).is_err() {
-            eprintln!(
-                "{}",
-                tr(
-                    "Could not launch the configured application",
-                    "Не удалось запустить указанное приложение"
-                )
-            );
+            return Err(RpcError::new(tr(
+                "Could not launch the configured application",
+                "Не удалось запустить указанное приложение",
+            )));
         }
-        return;
+        return Ok(Outcome::None);
     }
     // SAFETY: Win32 rejects invalid handles if the target has exited.
     unsafe {
@@ -112,9 +110,15 @@ fn launch(path: &Path, mode: &str) {
             if IsIconic(hwnd) != 0 {
                 ShowWindowAsync(hwnd, SW_RESTORE);
             }
-            SetForegroundWindow(hwnd);
+            if SetForegroundWindow(hwnd) == 0 {
+                return Err(RpcError::new(tr(
+                    "Could not activate the application window",
+                    "Не удалось активировать окно приложения",
+                )));
+            }
         }
     }
+    Ok(Outcome::None)
 }
 
 struct Rule {
@@ -139,19 +143,13 @@ impl Rules {
         Self { entries, delay }
     }
 
-    pub fn run(&mut self, keys: &[(String, PathBuf)], action: &str) {
+    pub fn run(&mut self) {
         let mut msg = MSG::default();
         self.observe();
         // SAFETY: msg is a valid out parameter and there is no HWND filter.
         while unsafe { GetMessageW(&mut msg, null_mut(), 0, 0) } > 0 {
-            match msg.message {
-                CHANGED | WM_TIMER => self.observe(),
-                WM_HOTKEY => {
-                    if let Some((_, path)) = keys.get(msg.wParam.wrapping_sub(1)) {
-                        launch(path, action);
-                    }
-                }
-                _ => {}
+            if matches!(msg.message, CHANGED | WM_TIMER) {
+                self.observe();
             }
         }
     }

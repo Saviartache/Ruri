@@ -1,4 +1,6 @@
-use super::{Change, Choice, Draft, Element, Message, Plugin, iced, msg, scroll, tr};
+use super::{
+    Change, Choice, Draft, Element, Message, Plugin, iced, msg, scroll, shortcut::Binding, tr,
+};
 use iced::widget::{column, container, row, scrollable, text};
 use iced::{Center, Fill};
 use uikit::font::{glyph, icon};
@@ -72,9 +74,7 @@ impl Draft {
             } else {
                 tr("Global shortcut", "Глобальное сочетание клавиш")
             }),
-            TextInput::new("Alt+Space", &config.shortcut)
-                .id("settings-shortcut")
-                .on_input(|s| msg(Change::Shortcut(s))),
+            self.shortcut_input(Binding::Launcher, &config.shortcut),
         ]
         .padding(gap::SM)
         .spacing(gap::SM);

@@ -13,6 +13,9 @@ impl Draft {
             for (j, field) in m.settings.iter().enumerate() {
                 let id = format!("{i}/{}", field.id);
                 let control = match field.kind {
+                    _ if m.host.shortcut_list.as_deref() == Some(&field.id) => {
+                        self.shortcut_rows(i, field, p)
+                    }
                     Kind::Toggle | Kind::Checkbox => {
                         let input = fields::input(field, id, &p.settings, &self.editors, Some(m));
                         line(&field.title, input)
@@ -46,8 +49,7 @@ impl Draft {
                     .on_press_maybe(run);
                 let alias = TextInput::new(tr("Alias", "Псевдоним"), &b.alias)
                     .on_input(move |s| msg(Change::Alias(i, j, s)));
-                let key = TextInput::new(tr("Hotkey", "Сочетание клавиш"), &b.shortcut)
-                    .on_input(move |s| msg(Change::Hotkey(i, j, s)));
+                let key = self.shortcut_input(Binding::Command(i, j), &b.shortcut);
                 let enabled =
                     Toggle::new(!b.disabled).on_toggle(move |v| msg(Change::Available(i, j, v)));
                 let bindings = row![

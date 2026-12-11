@@ -81,14 +81,18 @@ fn auto_quit_respects_disabled_apps_and_never_targets_the_desktop() {
     ]);
     assert!(Options::parse(&settings).is_err());
     settings.insert("executables".into(), app.display().to_string());
+    settings.insert("hotkeys".into(), format!("Ctrl+N = {}", app.display()));
     let options = Options::parse(&settings).unwrap();
     assert_eq!(options.executables, std::slice::from_ref(&app));
+    assert_eq!(options.shortcut_path("shortcut.0").unwrap(), app);
+    assert!(options.shortcut_path("shortcut.1").is_err());
     settings.insert(
         "exclusions".into(),
         app.file_name().unwrap().to_string_lossy().to_uppercase(),
     );
     assert!(Options::parse(&settings).is_err());
     std::fs::remove_dir_all(&root).unwrap();
+    assert!(options.shortcut_path("shortcut.0").is_err());
 }
 
 #[cfg(target_os = "linux")]

@@ -46,6 +46,7 @@ enum Message {
     Engine(Box<Event>),
     Window(window::Id, window::Event),
     Opened(window::Id),
+    WindowKey(u64, keyboard::Key, keyboard::Modifiers),
     Key(keyboard::Key, keyboard::Modifiers),
     Query(String),
     Emoji(usize, usize),
@@ -94,6 +95,9 @@ struct App {
     practice: Option<practice::Practice>,
     editors: Vec<Editors>,
     next_id: u64,
+    keyboard_generation: u64,
+    #[cfg(any(windows, test))]
+    native_launch_sequence: u64,
     refresh: Option<search::Refresh>,
     searching: BTreeSet<String>,
     pending: Option<(u64, String, Invocation)>,
@@ -155,6 +159,9 @@ impl App {
             practice: None,
             editors: Vec::new(),
             next_id: 1,
+            keyboard_generation: 0,
+            #[cfg(any(windows, test))]
+            native_launch_sequence: 0,
             refresh: None,
             searching: BTreeSet::new(),
             pending: None,
@@ -221,6 +228,11 @@ impl App {
                 _ => {}
             },
             Message::Opened(id) if self.window.id == Some(id) => return self.activate(),
+            Message::WindowKey(generation, key, modifiers) => {
+                if generation == self.keyboard_generation {
+                    return self.key(key, modifiers);
+                }
+            }
             Message::Key(key, modifiers) => return self.key(key, modifiers),
             Message::Query(query) if query.is_empty() && self.session.search.query.is_empty() => {}
             Message::Query(query) => return self.query(query),

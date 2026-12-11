@@ -1,6 +1,9 @@
 use super::*;
 use ruri_protocol::{Field, Lifecycle, Manifest, Settings};
 
+mod application_rows;
+mod shortcut;
+
 fn plugin(id: &str) -> Plugin {
     Plugin {
         bundled: false,
@@ -47,7 +50,6 @@ fn app() -> App {
     app
 }
 
-#[cfg(unix)]
 #[test]
 fn launch_shortcuts_send_only_the_configured_index_without_opening_search() {
     let mut launcher = plugin("example.shortcuts");

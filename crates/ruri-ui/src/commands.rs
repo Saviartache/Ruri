@@ -1,4 +1,6 @@
 use super::*;
+#[cfg(any(windows, test))]
+use ruri_core::engine::NATIVE_LAUNCH;
 use ruri_core::session::Scope;
 use ruri_protocol::Mode;
 
@@ -9,7 +11,6 @@ pub(super) fn search_prompt(name: &str) -> String {
     }
 }
 
-// Unix uses the host event loop. Windows registers these keys in the DLL.
 fn configured_shortcuts(plugin: &Plugin) -> impl Iterator<Item = &str> {
     plugin
         .manifest
@@ -17,11 +18,10 @@ fn configured_shortcuts(plugin: &Plugin) -> impl Iterator<Item = &str> {
         .shortcut_list
         .as_ref()
         .filter(|_| {
-            cfg!(unix)
-                && plugin
-                    .manifest
-                    .permissions
-                    .contains(&ruri_protocol::Permission::ShortcutList)
+            plugin
+                .manifest
+                .permissions
+                .contains(&ruri_protocol::Permission::ShortcutList)
         })
         .and_then(|key| plugin.settings.get(key))
         .into_iter()
@@ -41,6 +41,16 @@ pub(super) fn has_shortcuts(plugins: &[Plugin]) -> bool {
                     .iter()
                     .any(|c| !c.binding.disabled && !c.binding.shortcut.is_empty()))
     })
+}
+
+fn launch_call(plugin: &Plugin, command: usize) -> Option<Method> {
+    let index = command.checked_sub(plugin.manifest.commands.len())?;
+    configured_shortcuts(plugin).nth(index)?;
+    Some(Method::CommandExecute(Invocation {
+        action_id: format!("shortcut.{index}"),
+        session_id: 1,
+        ..Invocation::default()
+    }))
 }
 
 pub(super) fn register(
@@ -103,8 +113,17 @@ pub(super) fn validate_aliases(plugins: &[Plugin]) -> Result<(), String> {
 
 impl App {
     pub(super) fn shortcut(&mut self, id: u32) -> Task<Message> {
+        if self.recording_shortcut() {
+            let label = self.integration.as_ref().and_then(|i| i.shortcut_label(id));
+            return match label {
+                Some(label) => self.record_shortcut(label.to_owned()),
+                None => Task::none(),
+            };
+        }
         match self.integration.as_ref().and_then(|i| i.shortcut(id)) {
             Some(None) => self.control(Control::Toggle),
+            #[cfg(windows)]
+            Some(Some((i, j))) if self.native_launch(i, j) => Task::none(),
             Some(Some((i, j))) if self.in_search() && self.confirmation.is_none() => {
                 self.run_command(i, j)
             }
@@ -112,22 +131,38 @@ impl App {
         }
     }
 
+    #[cfg(any(windows, test))]
+    pub(super) fn native_launch(&mut self, plugin: usize, command: usize) -> bool {
+        let Some(p) = self.plugins.get(plugin).filter(|p| p.bundled && p.enabled) else {
+            return false;
+        };
+        if !p
+            .manifest
+            .permissions
+            .contains(&ruri_protocol::Permission::ForegroundWindow)
+        {
+            return false;
+        }
+        let Some(call) = launch_call(p, command) else {
+            return false;
+        };
+        if !self.saving() {
+            let id = NATIVE_LAUNCH | self.native_launch_sequence;
+            self.native_launch_sequence = (self.native_launch_sequence + 1) & (NATIVE_LAUNCH - 1);
+            self.send(Instruction::Call {
+                plugin: p.manifest.id.clone(),
+                request: ruri_protocol::Request::new(id, call),
+            });
+        }
+        true
+    }
+
     pub(super) fn run_command(&mut self, i: usize, j: usize) -> Task<Message> {
         let Some(p) = self.plugins.get(i).filter(|p| p.enabled) else {
             return Task::none();
         };
-        #[cfg(unix)]
-        if let Some(index) = j.checked_sub(p.manifest.commands.len())
-            && configured_shortcuts(p).nth(index).is_some()
-        {
-            self.invoke(
-                p.manifest.id.clone(),
-                Method::CommandExecute(Invocation {
-                    action_id: format!("shortcut.{index}"),
-                    session_id: 1,
-                    ..Invocation::default()
-                }),
-            );
+        if let Some(call) = launch_call(p, j) {
+            self.invoke(p.manifest.id.clone(), call);
             return Task::none();
         }
         let Some(c) = p.manifest.commands.get(j).filter(|c| !c.binding.disabled) else {

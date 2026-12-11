@@ -1,5 +1,5 @@
-use crate::{Options, settings};
-use ruri_plugin_sdk::{Outcome, RpcError, tr};
+use crate::Options;
+use ruri_plugin_sdk::{RpcError, tr};
 use std::path::PathBuf;
 use std::sync::mpsc::{RecvTimeoutError, SyncSender, sync_channel};
 use std::thread::{self, JoinHandle};
@@ -13,21 +13,11 @@ pub(crate) mod macos;
 use linux as platform;
 #[cfg(target_os = "macos")]
 use macos as platform;
-pub(super) use platform::uninstall;
+pub(super) use platform::{shortcut, uninstall};
 
 #[cfg(test)]
 #[path = "../tests/settings/auto_quit.rs"]
 mod tests;
-
-pub(super) fn shortcut(opts: &Options, action: &str) -> Result<Outcome, RpcError> {
-    let (_, path) = action
-        .strip_prefix("shortcut.")
-        .and_then(|s| s.parse::<usize>().ok())
-        .and_then(|i| opts.shortcuts.get(i))
-        .ok_or_else(|| RpcError::new(tr("Unknown shortcut", "Неизвестное сочетание клавиш")))?;
-    let path = settings::executable(&path.to_string_lossy(), &opts.rules)?;
-    platform::shortcut(&path, &opts.action)
-}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct Target {

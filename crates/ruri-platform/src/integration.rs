@@ -18,7 +18,14 @@ use taskbar::Tray;
 
 const TRAY_PIXELS: &[u8; 64 * 64 * 4] = include_bytes!(concat!(env!("OUT_DIR"), "/tray.rgba"));
 
-type Shortcuts = BTreeMap<u32, (HotKey, Option<(usize, usize)>)>;
+#[derive(Debug, PartialEq, Eq)]
+struct Binding {
+    key: HotKey,
+    command: Option<(usize, usize)>,
+    label: String,
+}
+
+type Shortcuts = BTreeMap<u32, Binding>;
 
 /// Main-thread resources. Construct once, after the native event loop starts.
 pub struct Integration {
@@ -64,7 +71,12 @@ impl Integration {
     }
 
     pub fn shortcut(&self, id: u32) -> Option<Option<(usize, usize)>> {
-        self.active.get(&id).map(|(_, command)| *command)
+        self.active.get(&id).map(|binding| binding.command)
+    }
+
+    /// The original configured spelling, including platform aliases, for the recorder.
+    pub fn shortcut_label(&self, id: u32) -> Option<&str> {
+        self.active.get(&id).map(|binding| binding.label.as_str())
     }
 
     /// Keep the previous set active until every new key is available.
@@ -90,7 +102,7 @@ impl Integration {
         let manager = self.manager.as_ref().ok_or_else(shortcut_service_error)?;
         let mut added = Vec::new();
         let mut removed = Vec::new();
-        for &(key, _) in next.values() {
+        for key in next.values().map(|binding| binding.key) {
             if self.active.contains_key(&key.id) {
                 continue;
             }
@@ -101,7 +113,7 @@ impl Integration {
             }
             added.push(key);
         }
-        for &(key, _) in self.active.values() {
+        for key in self.active.values().map(|binding| binding.key) {
             if next.contains_key(&key.id) {
                 continue;
             }
@@ -124,8 +136,8 @@ impl Integration {
 impl Drop for Integration {
     fn drop(&mut self) {
         if let Some(manager) = &self.manager {
-            for &(key, _) in self.active.values() {
-                if manager.unregister(key).is_err() {
+            for binding in self.active.values() {
+                if manager.unregister(binding.key).is_err() {
                     let message = tr(
                         "Could not unregister a global shortcut",
                         "Не удалось отменить глобальное сочетание клавиш",
@@ -166,10 +178,22 @@ fn shortcuts<'a>(
     commands: impl IntoIterator<Item = (usize, usize, &'a str)>,
 ) -> Result<Shortcuts, String> {
     let main = parse_shortcut(launcher)?;
-    let mut keys = BTreeMap::from([(main.id, (main, None))]);
+    let mut keys = BTreeMap::from([(
+        main.id,
+        Binding {
+            key: main,
+            command: None,
+            label: launcher.into(),
+        },
+    )]);
     for (i, j, shortcut) in commands {
         let key = parse_shortcut(shortcut).map_err(|e| format!("{e}: {shortcut}"))?;
-        if keys.insert(key.id, (key, Some((i, j)))).is_some() {
+        let binding = Binding {
+            key,
+            command: Some((i, j)),
+            label: shortcut.into(),
+        };
+        if keys.insert(key.id, binding).is_some() {
             let message = tr("Duplicate shortcut", "Сочетание клавиш уже назначено");
             return Err(format!("{message}: {shortcut}"));
         }
@@ -178,9 +202,28 @@ fn shortcuts<'a>(
 }
 
 fn parse_shortcut(value: &str) -> Result<HotKey, String> {
-    let key = value
-        .parse::<HotKey>()
-        .map_err(|_| tr("Invalid shortcut", "Недопустимое сочетание клавиш"))?;
+    // Older Windows application rules used "Win" for the Super modifier.
+    let parsed = value.parse::<HotKey>().or_else(|error| {
+        if !value
+            .split('+')
+            .any(|s| s.trim().eq_ignore_ascii_case("win"))
+        {
+            return Err(error);
+        }
+        value
+            .split('+')
+            .map(|s| {
+                if s.trim().eq_ignore_ascii_case("win") {
+                    "Super"
+                } else {
+                    s
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("+")
+            .parse()
+    });
+    let key = parsed.map_err(|_| tr("Invalid shortcut", "Недопустимое сочетание клавиш"))?;
     if key.mods.is_empty() {
         return Err(tr(
             "Choose a shortcut with at least one modifier",
@@ -300,9 +343,20 @@ mod tests {
         );
         let keys = shortcuts("Alt+Space", [(1, 2, "Ctrl+Shift+K")]).unwrap();
         assert_eq!(
-            keys[&parse_shortcut("Shift+Ctrl+K").unwrap().id].1,
+            keys[&parse_shortcut("Shift+Ctrl+K").unwrap().id].command,
             Some((1, 2))
         );
+    }
+
+    #[test]
+    fn native_capture_returns_the_saved_spelling_for_every_binding() {
+        let keys = shortcuts("Alt+Space", [(2, 1, "Ctrl + wIN + N")]).unwrap();
+        let launcher = &keys[&parse_shortcut("ALT+SPACE").unwrap().id];
+        let application = &keys[&parse_shortcut("Super+Control+KeyN").unwrap().id];
+        assert_eq!(launcher.label, "Alt+Space");
+        assert_eq!(application.label, "Ctrl + wIN + N");
+        assert_eq!(application.command, Some((2, 1)));
+        assert!(shortcuts("Win+N", [(2, 1, "Super+N")]).is_err());
     }
 
     #[test]

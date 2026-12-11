@@ -12,6 +12,8 @@ use tokio::time::timeout;
 
 pub(super) struct Process {
     child: Child,
+    #[cfg(windows)]
+    foreground_shortcuts: bool,
     writer: mpsc::Sender<Request>,
     reader: mpsc::Receiver<Result<Response, Fault>>,
     pipes: JoinSet<()>,
@@ -162,6 +164,17 @@ impl Process {
         });
         Ok(Self {
             child,
+            #[cfg(windows)]
+            foreground_shortcuts: plugin.bundled
+                && plugin.manifest.host.shortcut_list.is_some()
+                && plugin
+                    .manifest
+                    .permissions
+                    .contains(&ruri_protocol::Permission::ShortcutList)
+                && plugin
+                    .manifest
+                    .permissions
+                    .contains(&ruri_protocol::Permission::ForegroundWindow),
             writer,
             reader,
             pipes,
@@ -169,12 +182,25 @@ impl Process {
     }
 
     pub(super) fn send(&self, request: Request) -> Result<(), Fault> {
-        self.writer.try_send(request).map_err(|_| {
+        let permit = self.writer.try_reserve().map_err(|_| {
             tr(
                 "Plugin is not reading requests",
                 "Плагин не принимает запросы",
             )
-        })
+        })?;
+        #[cfg(windows)]
+        if self.foreground_shortcuts
+            && (super::NATIVE_LAUNCH..super::CONTROL).contains(&request.id)
+            && matches!(&request.method, Method::CommandExecute(call)
+                if call.action_id.strip_prefix("shortcut.").is_some_and(|s| s.parse::<usize>().is_ok()))
+            && let Some(pid) = self.child.id()
+        {
+            // SAFETY: this live Child owns pid. The host received WM_HOTKEY and delegates
+            // foreground activation only to its selected worker, which reports any denial.
+            unsafe { windows_sys::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow(pid) };
+        }
+        permit.send(request);
+        Ok(())
     }
 
     pub(super) async fn receive(&mut self) -> Result<Response, Fault> {

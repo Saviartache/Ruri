@@ -9,6 +9,7 @@ mod unix;
 mod windows;
 
 use notify::{Config, RecommendedWatcher, RecursiveMode, Watcher};
+use platform::Service;
 use ruri_app_catalog::Applications;
 use ruri_plugin_sdk::{
     HostOperation, Language, Method, NativePath, Outcome, Output, Plugin, RpcError, Search,
@@ -18,9 +19,9 @@ use settings::Options;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 #[cfg(unix)]
-use unix::Service;
+use unix as platform;
 #[cfg(windows)]
-use windows::Service;
+use windows as platform;
 
 #[cfg(not(target_os = "macos"))]
 pub fn run() -> std::io::Result<()> {
@@ -69,12 +70,6 @@ impl State {
         .ok();
         let apps = Applications::collect(options.roots.iter().cloned(), &options.rules);
         let service = Service::start(&options);
-        // The Windows service also owns shortcut registration. On Unix an
-        // unavailable Auto Quit backend must not disable search or launch.
-        #[cfg(windows)]
-        if let Err(error) = &service {
-            return Err(error.clone());
-        }
         Ok(Self {
             service,
             options,
@@ -119,9 +114,9 @@ impl State {
             }
             #[cfg(unix)]
             Method::CommandExecute(call) if call.action_id == "uninstall" => unix::uninstall(),
-            #[cfg(unix)]
             Method::CommandExecute(call) if call.action_id.starts_with("shortcut.") => {
-                unix::shortcut(&self.options, &call.action_id)
+                let path = self.options.shortcut_path(&call.action_id)?;
+                platform::shortcut(&path, &self.options.action)
             }
             #[cfg(windows)]
             Method::CommandExecute(call) if call.action_id == "uninstall" => {

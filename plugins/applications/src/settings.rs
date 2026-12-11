@@ -110,6 +110,15 @@ fn protected(path: &Path) -> bool {
 }
 
 impl Options {
+    pub fn shortcut_path(&self, action: &str) -> Result<PathBuf, RpcError> {
+        let (_, path) = action
+            .strip_prefix("shortcut.")
+            .and_then(|s| s.parse::<usize>().ok())
+            .and_then(|i| self.shortcuts.get(i))
+            .ok_or_else(|| RpcError::new(tr("Unknown shortcut", "Неизвестное сочетание клавиш")))?;
+        executable(&path.to_string_lossy(), &self.rules)
+    }
+
     pub fn parse(settings: &Settings) -> Result<Self, RpcError> {
         let mut roots = if settings.get("start_menu").is_none_or(|v| v == "true") {
             ruri_app_catalog::roots()

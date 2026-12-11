@@ -134,7 +134,7 @@ fn atom(connection: &RustConnection, name: &[u8]) -> Option<u32> {
     (id != 0).then_some(id)
 }
 
-pub(super) fn shortcut(path: &Path, action: &str) -> Result<Outcome, RpcError> {
+pub(crate) fn shortcut(path: &Path, action: &str) -> Result<Outcome, RpcError> {
     if action != "Launch" && Desktop::connect()?.activate(path, action == "Toggle visibility") {
         return Ok(Outcome::None);
     }

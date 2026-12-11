@@ -60,7 +60,7 @@ impl App {
         if let Some((id, ..)) = self.pending.take() {
             self.send(Instruction::Cancel(id));
         }
-        self.next_id += 1;
+        self.next_id = ((self.next_id + 1) & (engine::NATIVE_LAUNCH - 1)).max(1);
     }
 
     pub(crate) fn query(&mut self, query: String) -> Task<Message> {

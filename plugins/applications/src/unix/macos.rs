@@ -78,7 +78,7 @@ impl Desktop {
     }
 }
 
-pub(super) fn shortcut(path: &Path, action: &str) -> Result<Outcome, RpcError> {
+pub(crate) fn shortcut(path: &Path, action: &str) -> Result<Outcome, RpcError> {
     if action == "Toggle visibility"
         && autoreleasepool(|_| {
             NSWorkspace::sharedWorkspace()

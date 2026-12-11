@@ -3,9 +3,11 @@ use keys::Choice;
 use ruri_protocol::Kind;
 pub(super) use scroll::reveal_focus;
 
+mod application_shortcuts;
 mod keys;
 mod rescan;
 mod scroll;
+mod shortcut;
 mod view;
 
 #[cfg(test)]
@@ -20,12 +22,14 @@ pub(super) struct Draft {
     reload: Option<mpsc::OwnedPermit<Instruction>>,
     selected: Choice,
     navigating: bool,
+    recording: Option<shortcut::Binding>,
 }
 
 #[derive(Clone, Debug)]
 pub(super) enum Change {
     Open(Option<usize>),
-    Shortcut(String),
+    Record(shortcut::Binding, bool),
+    Captured(shortcut::Binding, String),
     Dark(bool),
     Retain(bool),
     Enabled(usize, bool),
@@ -37,7 +41,8 @@ pub(super) enum Change {
     Rescan,
     Command(usize, usize),
     Alias(usize, usize, String),
-    Hotkey(usize, usize, String),
+    ShortcutPath(usize, usize, String),
+    RemoveShortcut(usize, usize),
     Available(usize, usize, bool),
     Reset(usize),
 }
@@ -93,7 +98,9 @@ impl App {
         let mut editors = Editors::new();
         for (i, plugin) in self.plugins.iter().enumerate() {
             for f in &plugin.manifest.settings {
-                if f.kind == Kind::Multiline {
+                if f.kind == Kind::Multiline
+                    && plugin.manifest.host.shortcut_list.as_deref() != Some(&f.id)
+                {
                     editors.insert(
                         format!("{i}/{}", f.id),
                         text_editor::Content::with_text(&plugin.settings[&f.id]),
@@ -109,6 +116,7 @@ impl App {
             reload: None,
             selected: Choice::Theme,
             navigating: false,
+            recording: None,
         });
     }
 
@@ -121,7 +129,22 @@ impl App {
             return Task::none();
         };
         draft.navigating = matches!(change, Change::Step(_) | Change::Adjust(_));
+        if !matches!(change, Change::Record(..) | Change::Captured(..)) {
+            draft.recording = None;
+        }
         match change {
+            Change::Record(binding, true) => {
+                // Invalidate shell shortcuts queued in the same event batch as the click.
+                self.keyboard_generation = self.keyboard_generation.wrapping_add(1);
+                draft.recording = Some(binding);
+            }
+            Change::Record(binding, false) if draft.recording == Some(binding) => {
+                draft.recording = None;
+            }
+            Change::Captured(binding, value) if draft.recording == Some(binding) => {
+                return self.record_shortcut(value);
+            }
+            Change::Record(..) | Change::Captured(..) => {}
             Change::Open(plugin) => {
                 if plugin.is_some_and(|i| i >= draft.plugins.len()) {
                     return Task::none();
@@ -140,14 +163,18 @@ impl App {
                 draft.adjust(delta);
                 return scroll::reveal();
             }
-            Change::Shortcut(s) => draft.config.shortcut = s,
             Change::Dark(v) => draft.config.dark = v,
             Change::Retain(v) => draft.config.keep_window = v,
             Change::Enabled(i, v) => draft.plugins[i].enabled = v,
             Change::Global(i, v) => draft.plugins[i].global = v,
             Change::Delay(v) => draft.config.debounce_ms = u64::from(v),
             Change::Alias(i, j, s) => draft.plugins[i].manifest.commands[j].binding.alias = s,
-            Change::Hotkey(i, j, s) => draft.plugins[i].manifest.commands[j].binding.shortcut = s,
+            Change::ShortcutPath(i, row, path) => {
+                draft.edit_shortcut_row(i, row, application_shortcuts::Edit::Path(path));
+            }
+            Change::RemoveShortcut(i, row) => {
+                draft.edit_shortcut_row(i, row, application_shortcuts::Edit::Remove);
+            }
             Change::Available(i, j, v) => {
                 draft.plugins[i].manifest.commands[j].binding.disabled = !v
             }
@@ -155,7 +182,9 @@ impl App {
                 let plugin = &mut draft.plugins[i];
                 for f in &plugin.manifest.settings {
                     plugin.settings.insert(f.id.clone(), f.default.clone());
-                    if f.kind == Kind::Multiline {
+                    if f.kind == Kind::Multiline
+                        && plugin.manifest.host.shortcut_list.as_deref() != Some(&f.id)
+                    {
                         draft.editors.insert(
                             format!("{i}/{}", f.id),
                             text_editor::Content::with_text(&f.default),
@@ -194,11 +223,13 @@ impl App {
             return Task::none();
         };
         for (i, p) in draft.plugins.iter().enumerate() {
-            if let Some((j, e)) = fields::invalid_field(&p.manifest.settings, &p.settings) {
+            if let Some((j, e, id)) = fields::invalid_field(&p.manifest.settings, &p.settings)
+                .map(|(j, e)| (j, e, format!("{i}/{}", p.manifest.settings[j].id)))
+                .or_else(|| application_shortcuts::invalid(i, p))
+            {
                 self.notice.show(NeonStatus::Error, e);
                 draft.selected = Choice::Field(i, j);
                 draft.navigating = true;
-                let id = format!("{i}/{}", p.manifest.settings[j].id);
                 return scroll::reveal().chain(operation::focus(id));
             }
         }

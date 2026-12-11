@@ -47,7 +47,7 @@ impl App {
                 id,
                 message,
             } => {
-                if id == 0 || self.finish(&plugin, id) {
+                if id == 0 || id >= engine::NATIVE_LAUNCH || self.finish(&plugin, id) {
                     let name = self.plugin_name(&plugin);
                     self.notice
                         .show(NeonStatus::Error, format!("{name} · {message}"));
@@ -79,12 +79,25 @@ impl App {
             } if self.active(&plugin, request_id) => {
                 self.notice.show(NeonStatus::Info, message);
             }
-            Response::Failure { id, error } if self.finish(&plugin, id) => {
+            Response::Failure { id, error }
+                if id >= engine::NATIVE_LAUNCH || self.finish(&plugin, id) =>
+            {
                 self.notice.show(NeonStatus::Error, error.message);
                 if id != self.session.search.generation {
                     return self.show_response();
                 }
             }
+            Response::Success { id, result } if id >= engine::NATIVE_LAUNCH => match result {
+                Outcome::None => {}
+                Outcome::Notification(text) => self.notice.show(NeonStatus::Info, text),
+                _ => self.notice.show(
+                    NeonStatus::Error,
+                    tr(
+                        "Unexpected reply to an application shortcut",
+                        "Неожиданный ответ на сочетание для запуска приложения",
+                    ),
+                ),
+            },
             Response::Success { id, result } if self.active(&plugin, id) => {
                 if id == self.session.search.generation {
                     self.finish_search(&plugin);

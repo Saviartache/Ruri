@@ -11,6 +11,9 @@ serde_json.workspace = true
 ruri-storage.workspace = true
 tokio = { workspace = true, features = ["rt", "process", "macros", "time", "io-util", "sync"] }
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = ["Win32_UI_WindowsAndMessaging"] }
+
 [[test]]
 name = "engine"
 path = "tests/engine.rs"

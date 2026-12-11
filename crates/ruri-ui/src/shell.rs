@@ -46,7 +46,7 @@ fn external() -> impl Stream<Item = Message> {
     })
 }
 
-fn keyboard_message(event: keyboard::Event, status: event::Status) -> Option<Message> {
+fn keyboard_message(event: keyboard::Event, status: event::Status) -> Option<(Key, Modifiers)> {
     use Named::{ArrowDown, ArrowLeft, ArrowRight, ArrowUp, PageDown, PageUp};
 
     let keyboard::Event::KeyPressed {
@@ -85,7 +85,7 @@ fn keyboard_message(event: keyboard::Event, status: event::Status) -> Option<Mes
         },
         _ => return None,
     };
-    Some(Message::Key(key, modifiers))
+    Some((key, modifiers))
 }
 
 impl App {
@@ -114,13 +114,22 @@ impl App {
             } else {
                 Subscription::none()
             },
-            event::listen_with(|event, status, id| match event {
+            if self.recording_shortcut() {
+                Subscription::none()
+            } else {
+                event::listen_with(|event, status, _| match event {
+                    iced::Event::Keyboard(event) => keyboard_message(event, status),
+                    _ => None,
+                })
+                .with(self.keyboard_generation)
+                .map(|(generation, (key, mods))| Message::WindowKey(generation, key, mods))
+            },
+            event::listen_with(|event, _, id| match event {
                 iced::Event::Window(
                     event @ (window::Event::CloseRequested
                     | window::Event::Focused
                     | window::Event::Unfocused),
                 ) => Some(Message::Window(id, event)),
-                iced::Event::Keyboard(event) => keyboard_message(event, status),
                 _ => None,
             }),
         ])
@@ -251,6 +260,9 @@ impl App {
     }
 
     pub(super) fn focused(&mut self, focused: bool) -> Task<Message> {
+        if !focused {
+            self.cancel_shortcut_recording();
+        }
         if !focused && self.window.focused && self.in_search() {
             return self.hide();
         }
@@ -289,6 +301,7 @@ impl App {
     }
 
     fn hide(&mut self) -> Task<Message> {
+        self.cancel_shortcut_recording();
         self.cancel();
         self.notice.clear();
         self.menu = None;
@@ -337,6 +350,9 @@ impl App {
     }
 
     pub(super) fn key(&mut self, key: Key, mods: Modifiers) -> Task<Message> {
+        if self.recording_shortcut() {
+            return Task::none();
+        }
         if self.practice.is_some() && key != Key::Named(Named::Escape) {
             return Task::none();
         }
@@ -444,7 +460,7 @@ mod tests {
         assert!(keyboard_message(letter(Modifiers::NONE), event::Status::Ignored).is_none());
         assert!(matches!(
             keyboard_message(letter(Modifiers::COMMAND), event::Status::Ignored),
-            Some(Message::Key(Key::Character(c), _)) if c == "k"
+            Some((Key::Character(c), _)) if c == "k"
         ));
         let enter = |repeat| press(Key::Named(Named::Enter), Modifiers::NONE, repeat);
         assert!(keyboard_message(enter(false), event::Status::Captured).is_none());
