@@ -1,3 +1,25 @@
-/target/
+# Сборка Cargo и пакеты Ruri
+target/
 /dist/
+/Ruri-*.tar.gz
+/Ruri-*.zip
+*.rs.bk
+Cargo.lock.bak
+
+# Локальные переменные и учётные данные Cargo
+.env
+.env.*
+!.env.example
+.cargo/credentials
+.cargo/credentials.toml
+
+# Служебные файлы macOS, Windows и редакторов
 .DS_Store
+._*
+Thumbs.db
+Desktop.ini
+.idea/
+.vs/
+.vscode/
+*.swp
+*~
