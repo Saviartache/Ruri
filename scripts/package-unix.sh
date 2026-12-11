@@ -50,4 +50,4 @@ esac
 "$stage/ruri" --version
 bash tests/unix/bundle.sh "$stage"
 export COPYFILE_DISABLE=1
-tar -czf "$archive" README.md docs -C "$stage" ruri "${workers[@]}" "${resources[@]}"
+tar -czf "$archive" README.md docs assets/icon.svg assets/screenshots -C "$stage" ruri "${workers[@]}" "${resources[@]}"
