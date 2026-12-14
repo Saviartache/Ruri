@@ -43,7 +43,7 @@ Ruri хранит настройки, резервные копии, индек�
 
 ## Сборка из исходников
 
-Установите rustup и системный инструментарий C/C++ для сборки встроенного SQLite. Версия Rust закреплена в `rust-toolchain.toml`. Пакеты Linux для CI указаны в [workflow](../.github/workflows/ci.yml).
+Установите rustup и системный инструментарий C/C++ для сборки встроенного SQLite. Версия Rust закреплена в `rust-toolchain.toml`. Сборка, тесты и упаковка для Linux x86-64 выполняются в контейнере Debian 13 (Trixie). Образ и список пакетов указаны в [workflow](../.github/workflows/ci.yml).
 
 Клонируйте проект с `--recurse-submodules` или выполните `git submodule update --init --recursive` перед сборкой. Для загрузки `vendor/rust-ui-kit` нужен доступ к `git@github.com:Saviartache/rust-iced-ui.git`.
 

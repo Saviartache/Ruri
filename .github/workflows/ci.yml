@@ -11,13 +11,33 @@ permissions:
 
 jobs:
   verify:
+    name: verify (${{ matrix.name || matrix.runner }})
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+        include:
+          - name: Debian 13
+            runner: ubuntu-24.04
+            image: rust:1.100.1-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578
+          - runner: macos-latest
+          - runner: windows-latest
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.image }}
     steps:
+      - name: Prepare Debian build environment
+        if: runner.os == 'Linux'
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          . /etc/os-release
+          echo "$PRETTY_NAME"
+          test "$ID:$VERSION_ID" = debian:13
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates git openssh-client build-essential pkg-config \
+            libwayland-dev libxkbcommon-dev libx11-dev desktop-file-utils jq tzdata
+          rustup component add rustfmt clippy
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -25,7 +45,7 @@ jobs:
         id: uikit
         shell: bash
         run: |
-          sha=$(git rev-parse --verify HEAD:vendor/rust-ui-kit)
+          sha=$(git -c safe.directory="$PWD" rev-parse --verify HEAD:vendor/rust-ui-kit)
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
       - name: Check out private UI-kit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -35,11 +55,6 @@ jobs:
           path: vendor/rust-ui-kit
           ssh-key: ${{ secrets.RURI_UIKIT_DEPLOY_KEY }}
           persist-credentials: false
-      - name: Install Linux window system dependencies
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libwayland-dev libxkbcommon-dev libx11-dev desktop-file-utils jq
       - name: Check pinned toolchain
         run: rustup show active-toolchain
       - run: cargo fmt --all -- --check
@@ -53,11 +68,12 @@ jobs:
           fi
           grep -E '^rust-ui-kit v' <<< "$graph"
           grep -E '^iced_wgpu v' <<< "$graph"
-      - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo test --workspace
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
       - run: cargo build --workspace --release --locked
       - name: Package native Unix executables and verify every worker
         if: runner.os != 'Windows'
+        shell: bash
         run: |
           bash scripts/package-unix.sh "$RUNNER_TEMP/ruri-$RUNNER_OS-$RUNNER_ARCH.tar.gz"
           if [[ "$RUNNER_OS" == Linux ]]; then
