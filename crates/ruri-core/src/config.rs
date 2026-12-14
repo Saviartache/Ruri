@@ -14,6 +14,7 @@ mod dll;
 mod resolve;
 mod theme;
 pub use discovery::discover;
+pub use theme::Theme;
 #[cfg(all(test, target_os = "macos"))]
 #[path = "../tests/config/macos.rs"]
 mod macos_tests;
@@ -42,8 +43,8 @@ struct Preference {
 pub struct Config {
     version: u32,
     pub shortcut: String,
-    #[serde(skip_serializing)]
-    pub dark: bool,
+    #[serde(skip_serializing, alias = "dark", deserialize_with = "theme::local")]
+    pub theme: Theme,
     pub keep_window: bool,
     pub debounce_ms: u64,
     plugins: BTreeMap<String, Preference>,
@@ -54,7 +55,7 @@ impl Default for Config {
         Self {
             version: 1,
             shortcut: "Alt+Space".into(),
-            dark: true,
+            theme: Theme::Dark,
             keep_window: true,
             debounce_ms: 120,
             plugins: BTreeMap::new(),
@@ -96,9 +97,9 @@ impl Config {
     /// Recover malformed JSON without silently overwriting the original.
     pub fn load(path: &Path) -> io::Result<(Self, Option<String>)> {
         let (mut config, mut warning) = Self::load_settings(path)?;
-        if let Some(theme) = ruri_storage::shared_theme(path) {
-            match theme::load(&theme) {
-                Ok(dark) => config.dark = dark,
+        if let Some(shared) = ruri_storage::shared_theme(path) {
+            match theme::load(&shared) {
+                Ok(theme) => config.theme = theme,
                 Err(e) if e.kind() == io::ErrorKind::NotFound => {}
                 Err(_) => {
                     let message = tr(
@@ -172,22 +173,22 @@ impl Config {
 
     /// Store local settings. Standalone configuration files retain their own theme.
     pub fn save(&self, path: &Path) -> io::Result<()> {
-        self.save_preferences(path, self.dark)
+        self.save_preferences(path, self.theme)
     }
 
     /// Only an explicit change may replace another application's shared theme.
-    pub fn save_preferences(&self, path: &Path, previous_dark: bool) -> io::Result<()> {
+    pub fn save_preferences(&self, path: &Path, previous_theme: Theme) -> io::Result<()> {
         #[derive(Serialize)]
         struct SettingsFile<'a> {
             #[serde(flatten)]
             config: &'a Config,
             #[serde(skip_serializing_if = "Option::is_none")]
-            dark: Option<bool>,
+            theme: Option<Theme>,
         }
-        let theme = ruri_storage::shared_theme(path);
+        let shared = ruri_storage::shared_theme(path);
         let data = serde_json::to_vec_pretty(&SettingsFile {
             config: self,
-            dark: theme.is_none().then_some(self.dark),
+            theme: shared.is_none().then_some(self.theme),
         })?;
         if data.len() > CONFIG_LIMIT {
             return Err(io::Error::other(tr(
@@ -197,8 +198,8 @@ impl Config {
         }
         fs::create_dir_all(path.parent().ok_or(io::ErrorKind::InvalidInput)?)?;
         Self::write_file(path, &data, |tmp| {
-            if let Some(theme) = theme {
-                theme::save(&theme, self.dark, self.dark != previous_dark)?;
+            if let Some(shared) = shared {
+                theme::save(&shared, self.theme, self.theme != previous_theme)?;
             }
             fs::rename(tmp, path)
         })

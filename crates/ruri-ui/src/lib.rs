@@ -17,7 +17,7 @@ mod theme;
 use iced::widget::{operation, text_editor};
 use iced::{Task, Theme, keyboard, window};
 use ruri_core::Plugin;
-use ruri_core::config::Config;
+use ruri_core::config::{Config, Theme as AppTheme};
 use ruri_core::engine::{self, Event, Instruction};
 use ruri_core::session::Session;
 use ruri_platform::{Control, Instance, Integration};
@@ -87,7 +87,7 @@ struct App {
     quitting: bool,
     config_path: PathBuf,
     config: Config,
-    saving_theme: bool,
+    previous_theme: Option<AppTheme>,
     plugins: Vec<Plugin>,
     preferences: Option<preferences::Draft>,
     session: Session,
@@ -151,7 +151,7 @@ impl App {
             quitting: false,
             config_path,
             config,
-            saving_theme: false,
+            previous_theme: None,
             plugins,
             preferences: None,
             session: Session::default(),

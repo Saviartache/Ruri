@@ -1,10 +1,12 @@
 use super::{Element, Message, iced};
 use iced::keyboard::{Event, Key, Modifiers, key::Named};
+use iced::theme::Palette;
 use iced::widget::{column, container, rich_text, row, scrollable, span, text};
-use iced::{Center, Fill, Subscription, color, event};
+use iced::{Center, Fill, Subscription, event};
 use ruri_protocol::{Language, language, tr};
 use std::time::Instant;
 use uikit::layout::gap;
+use uikit::tokens::ink;
 use uikit::widgets::Button;
 
 #[derive(Debug, Clone)]
@@ -104,7 +106,7 @@ impl Practice {
         }
     }
 
-    pub fn view(&self, dark: bool) -> Element<'_> {
+    pub fn view(&self, palette: Palette) -> Element<'_> {
         let line = &self.lines[self.index];
         let done = self.typed.len() == line.chars().count();
         let title = if done {
@@ -139,26 +141,18 @@ impl Practice {
             .on_press(Message::Practice(Change::Restart))
         ]
         .align_y(Center);
-        let muted = if dark {
-            color!(0x9ca8bd)
-        } else {
-            color!(0x64748b)
-        };
+        let muted = ink::level(&palette, ink::SECONDARY);
         let spans: Vec<_> = line
             .chars()
             .enumerate()
             .map(|(i, c)| {
                 let s = span::<(), iced::Font>(c.to_string());
                 match self.typed.get(i) {
-                    Some(true) => s.color(if dark {
-                        color!(0x55d79c)
-                    } else {
-                        color!(0x047857)
-                    }),
-                    Some(false) => s.color(color!(0xe34c59)).underline(true),
-                    None if i == self.typed.len() => {
-                        s.background(color!(0x3165ca)).color(iced::Color::WHITE)
-                    }
+                    Some(true) => s.color(palette.success),
+                    Some(false) => s.color(palette.danger).underline(true),
+                    None if i == self.typed.len() => s
+                        .background(palette.primary)
+                        .color(uikit::color::on_accent(palette.primary, &palette)),
                     None => s.color(muted),
                 }
             })

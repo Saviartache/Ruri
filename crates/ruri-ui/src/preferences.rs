@@ -30,7 +30,7 @@ pub(super) enum Change {
     Open(Option<usize>),
     Record(shortcut::Binding, bool),
     Captured(shortcut::Binding, String),
-    Dark(bool),
+    Theme(AppTheme),
     Retain(bool),
     Enabled(usize, bool),
     Global(usize, bool),
@@ -50,7 +50,7 @@ pub(super) enum Change {
 impl Draft {
     fn changed(&self, config: &Config, plugins: &[Plugin]) -> bool {
         self.config.shortcut != config.shortcut
-            || self.config.dark != config.dark
+            || self.config.theme != config.theme
             || self.config.debounce_ms != config.debounce_ms
             || self.config.keep_window != config.keep_window
             || self.plugins.iter().zip(plugins).any(|(a, b)| {
@@ -65,8 +65,14 @@ impl Draft {
             })
     }
 
-    pub(super) fn dark(&self) -> bool {
-        self.config.dark
+    pub(super) fn theme(&self) -> AppTheme {
+        self.config.theme
+    }
+
+    pub(super) fn restore_theme(&mut self, failed: AppTheme, previous: AppTheme) {
+        if self.config.theme == failed {
+            self.config.theme = previous;
+        }
     }
 
     pub fn set(&mut self, id: String, value: String) {
@@ -121,7 +127,7 @@ impl App {
     }
 
     pub(super) fn saving(&self) -> bool {
-        self.saving_theme || self.preferences.as_ref().is_some_and(|p| p.saving)
+        self.previous_theme.is_some() || self.preferences.as_ref().is_some_and(|p| p.saving)
     }
 
     pub(super) fn preferences(&mut self, change: Change) -> Task<Message> {
@@ -163,7 +169,7 @@ impl App {
                 draft.adjust(delta);
                 return scroll::reveal();
             }
-            Change::Dark(v) => draft.config.dark = v,
+            Change::Theme(theme) => draft.config.theme = theme,
             Change::Retain(v) => draft.config.keep_window = v,
             Change::Enabled(i, v) => draft.plugins[i].enabled = v,
             Change::Global(i, v) => draft.plugins[i].global = v,
@@ -216,7 +222,7 @@ impl App {
     }
 
     fn save(&mut self) -> Task<Message> {
-        if self.saving_theme {
+        if self.saving() {
             return Task::none();
         }
         let Some(draft) = self.preferences.as_mut() else {
@@ -268,9 +274,9 @@ impl App {
         draft.config.remember(&draft.plugins);
         let path = self.config_path.clone();
         let config = draft.config.clone();
-        let previous_dark = self.config.dark;
+        let previous_theme = self.config.theme;
         Self::persist(
-            move || config.save_preferences(&path, previous_dark),
+            move || config.save_preferences(&path, previous_theme),
             Message::Saved,
         )
     }

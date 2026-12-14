@@ -57,13 +57,15 @@ fn preview(item: &SearchResult, host: Option<&HostFeatures>) -> Element<'static>
     symbol(result_icon(item)).into()
 }
 
-fn expression(value: &str) -> Element<'_> {
+fn expression(value: &str, theme: AppTheme) -> Element<'_> {
+    let palette = theme::rendered(theme).palette();
+    let accent = uikit::color::mix(palette.primary, palette.text, 0.25);
     let spans: Vec<_> = value
         .char_indices()
         .map(|(i, c)| {
             let s = span::<(), iced::Font>(&value[i..i + c.len_utf8()]);
             if "+-*/×÷^%()".contains(c) {
-                s.color(iced::color!(0x578bdf))
+                s.color(accent)
             } else {
                 s
             }
@@ -81,6 +83,7 @@ pub(crate) fn item<'a>(
     active: bool,
     host: Option<&HostFeatures>,
     source: &'a str,
+    theme: AppTheme,
 ) -> Element<'a> {
     let line = |s: &'a str| text(s).wrapping(text::Wrapping::None);
     let mut title = line(&item.title).size(type_scale::TITLE).style(text::base);
@@ -97,7 +100,7 @@ pub(crate) fn item<'a>(
             .as_ref()
             .is_some_and(|m| m["expression"] == true)
     {
-        label = label.push(expression(&item.subtitle));
+        label = label.push(expression(&item.subtitle, theme));
     } else if !item.subtitle.is_empty() {
         label = label.push(line(&item.subtitle).size(type_scale::LEAD).style(caption));
     }
@@ -145,6 +148,7 @@ impl App {
                 i == search.selected,
                 plugin.map(|p| &p.manifest.host),
                 plugin.map_or(&hit.plugin, |p| &p.manifest.name),
+                self.config.theme,
             ));
         }
         let rows = scrollable(list.padding(scrollbar::symmetric([gap::XS, gap::LG])))

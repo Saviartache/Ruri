@@ -58,7 +58,7 @@ impl App {
                 .action(tr("Cancel  Esc", "Отмена  Esc"), Message::Back)
                 .into()
         } else if let Some(practice) = &self.practice {
-            practice.view(self.config.dark)
+            practice.view(theme::rendered(self.config.theme).palette())
         } else {
             let inset = scrollbar::corner_inset(frame::RADIUS);
             column![self.toolbar(), self.content()]

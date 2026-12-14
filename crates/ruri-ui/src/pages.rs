@@ -111,7 +111,14 @@ impl App {
                         );
                     }
                     previous = item.group.as_ref();
-                    content = content.push(display::item(item, i, page.selected == i, host, ""));
+                    content = content.push(display::item(
+                        item,
+                        i,
+                        page.selected == i,
+                        host,
+                        "",
+                        self.config.theme,
+                    ));
                 }
             }
             View::Detail { fields, .. } => {

@@ -14,12 +14,12 @@ pub(super) fn reserve_reload(
 
 impl App {
     pub(super) fn rescan(&mut self) -> Task<Message> {
+        if self.saving() {
+            return Task::none();
+        }
         let Some(draft) = self.preferences.as_mut() else {
             return Task::none();
         };
-        if draft.saving || self.saving_theme {
-            return Task::none();
-        }
         if draft.changed(&self.config, &self.plugins) {
             self.notice.show(
                 NeonStatus::Warning,

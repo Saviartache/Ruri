@@ -1,13 +1,14 @@
 use super::{
     Change, Choice, Draft, Element, Message, Plugin, iced, msg, scroll, shortcut::Binding, tr,
 };
+use crate::theme::ThemeOption;
 use iced::widget::{column, container, row, scrollable, text};
 use iced::{Center, Fill};
 use uikit::font::{glyph, icon};
 use uikit::layout::{Sizable, gap};
 use uikit::scrollbar;
 use uikit::tokens::type_scale;
-use uikit::widgets::{Badge, Card, Selectable, Slider, TextInput, Toggle};
+use uikit::widgets::{Badge, Card, Select, Selectable, Slider, TextInput, Toggle};
 
 mod plugin;
 
@@ -64,7 +65,12 @@ impl Draft {
 
     fn general(&self) -> Element<'_> {
         let config = &self.config;
-        let theme = Toggle::new(config.dark).on_toggle(|v| msg(Change::Dark(v)));
+        let theme = Select::new(
+            ThemeOption::all(),
+            Some(ThemeOption(config.theme)),
+            |choice| msg(Change::Theme(choice.0)),
+        )
+        .w(iced::Shrink);
         let shortcut = column![
             label(if ruri_platform::wayland() {
                 tr(
@@ -81,7 +87,7 @@ impl Draft {
         let window = column![
             heading(tr("Launcher", "Окно запуска")),
             shortcut,
-            self.setting(Choice::Theme, line(tr("Dark theme", "Тёмная тема"), theme)),
+            self.setting(Choice::Theme, line(tr("Theme", "Тема"), theme)),
             self.setting(
                 Choice::Keep,
                 line(

@@ -52,7 +52,7 @@ impl Draft {
 
     pub(super) fn adjust(&mut self, delta: isize) {
         match self.selected {
-            Choice::Theme => self.config.dark = !self.config.dark,
+            Choice::Theme => self.config.theme = crate::theme::step(self.config.theme, delta),
             Choice::Enable(i) => self.plugins[i].enabled = !self.plugins[i].enabled,
             Choice::Global(i) => self.plugins[i].global = !self.plugins[i].global,
             Choice::Keep => self.config.keep_window = !self.config.keep_window,
