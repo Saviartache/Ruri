@@ -266,21 +266,22 @@ impl App {
         draft.reload = reload;
         draft.saving = true;
         draft.config.remember(&draft.plugins);
+        let path = self.config_path.clone();
+        let config = draft.config.clone();
+        let previous_dark = self.config.dark;
         Self::persist(
-            self.config_path.clone(),
-            draft.config.clone(),
+            move || config.save_preferences(&path, previous_dark),
             Message::Saved,
         )
     }
 
     pub(super) fn persist(
-        path: PathBuf,
-        config: Config,
+        save: impl FnOnce() -> std::io::Result<()> + Send + 'static,
         done: fn(Result<(), String>) -> Message,
     ) -> Task<Message> {
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || config.save(&path))
+                tokio::task::spawn_blocking(save)
                     .await
                     .map_err(|_| tr("Save interrupted", "Сохранение прервано").to_string())?
                     .map_err(|e| e.to_string())

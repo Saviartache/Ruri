@@ -12,6 +12,7 @@ mod discovery;
 #[cfg(any(windows, test))]
 mod dll;
 mod resolve;
+mod theme;
 pub use discovery::discover;
 #[cfg(all(test, target_os = "macos"))]
 #[path = "../tests/config/macos.rs"]
@@ -41,6 +42,7 @@ struct Preference {
 pub struct Config {
     version: u32,
     pub shortcut: String,
+    #[serde(skip_serializing)]
     pub dark: bool,
     pub keep_window: bool,
     pub debounce_ms: u64,
@@ -93,6 +95,27 @@ fn read(path: &Path, limit: usize) -> io::Result<Vec<u8>> {
 impl Config {
     /// Recover malformed JSON without silently overwriting the original.
     pub fn load(path: &Path) -> io::Result<(Self, Option<String>)> {
+        let (mut config, mut warning) = Self::load_settings(path)?;
+        if let Some(theme) = ruri_storage::shared_theme(path) {
+            match theme::load(&theme) {
+                Ok(dark) => config.dark = dark,
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                Err(_) => {
+                    let message = tr(
+                        "Cannot load shared theme",
+                        "Не удалось загрузить общую тему",
+                    );
+                    warning = Some(match warning {
+                        Some(previous) => format!("{previous} · {message}"),
+                        None => message.to_string(),
+                    });
+                }
+            }
+        }
+        Ok((config, warning))
+    }
+
+    fn load_settings(path: &Path) -> io::Result<(Self, Option<String>)> {
         let data = match read(path, CONFIG_LIMIT) {
             Ok(data) => data,
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok((Self::default(), None)),
@@ -147,9 +170,25 @@ impl Config {
         }
     }
 
-    /// Commit by same-directory rename after a successful durable write.
+    /// Store local settings. Standalone configuration files retain their own theme.
     pub fn save(&self, path: &Path) -> io::Result<()> {
-        let data = serde_json::to_vec_pretty(self)?;
+        self.save_preferences(path, self.dark)
+    }
+
+    /// Only an explicit change may replace another application's shared theme.
+    pub fn save_preferences(&self, path: &Path, previous_dark: bool) -> io::Result<()> {
+        #[derive(Serialize)]
+        struct SettingsFile<'a> {
+            #[serde(flatten)]
+            config: &'a Config,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            dark: Option<bool>,
+        }
+        let theme = ruri_storage::shared_theme(path);
+        let data = serde_json::to_vec_pretty(&SettingsFile {
+            config: self,
+            dark: theme.is_none().then_some(self.dark),
+        })?;
         if data.len() > CONFIG_LIMIT {
             return Err(io::Error::other(tr(
                 "settings too large",
@@ -157,6 +196,20 @@ impl Config {
             )));
         }
         fs::create_dir_all(path.parent().ok_or(io::ErrorKind::InvalidInput)?)?;
+        Self::write_file(path, &data, |tmp| {
+            if let Some(theme) = theme {
+                theme::save(&theme, self.dark, self.dark != previous_dark)?;
+            }
+            fs::rename(tmp, path)
+        })
+    }
+
+    /// Publish a same-directory temporary file after a successful durable write.
+    fn write_file(
+        path: &Path,
+        data: &[u8],
+        commit: impl FnOnce(&Path) -> io::Result<()>,
+    ) -> io::Result<()> {
         let tmp = path.with_extension(format!("{}.tmp", std::process::id()));
         let mut options = File::options();
         #[cfg(unix)]
@@ -166,10 +219,10 @@ impl Config {
         }
         let mut file = options.write(true).create_new(true).open(&tmp)?;
         let result = (|| {
-            file.write_all(&data)?;
+            file.write_all(data)?;
             file.sync_all()?;
             drop(file);
-            fs::rename(&tmp, path)
+            commit(&tmp)
         })();
         if result.is_err() {
             let _ = fs::remove_file(tmp);

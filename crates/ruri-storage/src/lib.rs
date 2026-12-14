@@ -9,6 +9,16 @@ pub use private::PrivateFile;
 const PROJECTS: &str = "Saviartache's Projects";
 const PROJECT_ID: &str = "k7m4q9x2";
 
+/// Only Ruri's standard settings file participates in the shared desktop theme.
+pub fn shared_theme(settings: &Path) -> Option<PathBuf> {
+    let app = settings.parent()?;
+    let projects = app.parent()?;
+    (settings.file_name()? == "settings.json"
+        && app.file_name()? == PROJECT_ID
+        && projects.file_name()? == PROJECTS)
+        .then(|| projects.join("Shared/theme.json"))
+}
+
 /// Validate explicit import/export paths before any filesystem lookup.
 pub fn import_path<'a>(value: &'a str, extension: &str) -> Option<&'a Path> {
     use std::path::Component;

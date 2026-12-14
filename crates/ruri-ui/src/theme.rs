@@ -29,11 +29,9 @@ impl App {
         }
         self.config.dark = !self.config.dark;
         self.saving_theme = true;
-        Self::persist(
-            self.config_path.clone(),
-            self.config.clone(),
-            Message::ThemeSaved,
-        )
+        let path = self.config_path.clone();
+        let config = self.config.clone();
+        Self::persist(move || config.save_theme(&path), Message::ThemeSaved)
     }
 
     pub(super) fn theme_saved(&mut self, result: Result<(), String>) {

@@ -3,6 +3,9 @@ use serde_json::{Value, json};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+#[path = "config/theme.rs"]
+mod theme;
+
 #[cfg(unix)]
 #[path = "config/discovery.rs"]
 mod discovery;
