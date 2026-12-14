@@ -20,8 +20,20 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          submodules: recursive
-          token: ${{ secrets.UI_KIT_READ_TOKEN || github.token }}
+          persist-credentials: false
+      - name: Resolve pinned UI-kit revision
+        id: uikit
+        shell: bash
+        run: |
+          sha=$(git rev-parse --verify HEAD:vendor/rust-ui-kit)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - name: Check out private UI-kit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Saviartache/rust-iced-ui
+          ref: ${{ steps.uikit.outputs.sha }}
+          path: vendor/rust-ui-kit
+          ssh-key: ${{ secrets.RURI_UIKIT_DEPLOY_KEY }}
           persist-credentials: false
       - name: Install Linux window system dependencies
         if: runner.os == 'Linux'

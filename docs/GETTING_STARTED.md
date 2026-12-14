@@ -43,7 +43,9 @@ Ruri хранит настройки, резервные копии, индек�
 
 Установите rustup и системный инструментарий C/C++ для сборки встроенного SQLite. Версия Rust закреплена в `rust-toolchain.toml`. Пакеты Linux для CI указаны в [workflow](../.github/workflows/ci.yml).
 
-Клонируйте проект с `--recurse-submodules` или выполните `git submodule update --init --recursive` перед сборкой. Для загрузки `vendor/rust-ui-kit` нужен доступ к `git@github.com:Saviartache/rust-iced-ui.git`. Для закрытого подмодуля задайте в GitHub Actions секрет `UI_KIT_READ_TOKEN` с правом чтения содержимого обоих репозиториев.
+Клонируйте проект с `--recurse-submodules` или выполните `git submodule update --init --recursive` перед сборкой. Для загрузки `vendor/rust-ui-kit` нужен доступ к `git@github.com:Saviartache/rust-iced-ui.git`.
+
+GitHub Actions загружает закреплённый в Ruri коммит UI-kit по отдельному SSH-ключу. Открытую часть добавьте в Deploy keys репозитория `Saviartache/rust-iced-ui` только для чтения, закрытую сохраните в секрете Actions `RURI_UIKIT_DEPLOY_KEY` репозитория Ruri.
 
 Для локального запуска выполните `./scripts/run.sh` или `./scripts/run.sh --settings`. Скрипт находит манифесты в `plugins/*/manifest.json`, собирает подходящие пакеты в режиме release и размещает их в `bundled/` рядом с программой. В Windows используйте Git Bash. Пример Hello устанавливается отдельно.
 
