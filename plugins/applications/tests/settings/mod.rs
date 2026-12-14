@@ -98,15 +98,25 @@ fn auto_quit_respects_disabled_apps_and_never_targets_the_desktop() {
 #[cfg(target_os = "linux")]
 #[test]
 fn linux_executables_reject_command_strings_and_exclusions() {
+    // Some distributions install coreutils commands as symlinks.
+    let app = std::fs::canonicalize("/usr/bin/true").unwrap();
     let mut settings = Settings::from([
         ("auto_quit".into(), "true".into()),
-        ("executables".into(), "/usr/bin/true".into()),
-        ("hotkeys".into(), "Ctrl+Alt+N = /usr/bin/true".into()),
+        ("executables".into(), app.display().to_string()),
+        ("hotkeys".into(), format!("Ctrl+Alt+N = {}", app.display())),
     ]);
-    assert_eq!(Options::parse(&settings).unwrap().shortcuts.len(), 1);
-    settings.insert("exclusions".into(), "true".into());
+    let options = Options::parse(&settings).unwrap();
+    assert_eq!(options.executables, std::slice::from_ref(&app));
+    assert_eq!(options.shortcuts.len(), 1);
+    assert_eq!(options.shortcut_path("shortcut.0").unwrap(), app);
+    settings.insert(
+        "exclusions".into(),
+        app.file_name().unwrap().to_string_lossy().into_owned(),
+    );
     assert!(Options::parse(&settings).is_err());
     settings.remove("exclusions");
-    settings.insert("executables".into(), "/usr/bin/true --help".into());
+    settings.insert("executables".into(), format!("{} --help", app.display()));
+    assert!(Options::parse(&settings).is_err());
+    settings.insert("executables".into(), "/proc/self/exe".into());
     assert!(Options::parse(&settings).is_err());
 }
