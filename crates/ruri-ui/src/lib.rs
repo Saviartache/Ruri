@@ -14,8 +14,6 @@ mod shell;
 mod tests;
 mod theme;
 
-use iced::widget::{operation, text_editor};
-use iced::{Task, Theme, keyboard, window};
 use ruri_core::Plugin;
 use ruri_core::config::{Config, Theme as AppTheme};
 use ruri_core::engine::{self, Event, Instruction};
@@ -26,11 +24,12 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use tokio::sync::mpsc;
-use uikit::iced;
+use uikit::widget::{operation, text_editor};
 use uikit::widgets::NeonStatus;
+use uikit::{Task, Theme, keyboard, window};
 
 type Editors = BTreeMap<String, text_editor::Content>;
-type Element<'a> = iced::Element<'a, Message>;
+type Element<'a> = uikit::Element<'a, Message>;
 
 #[derive(Debug, Clone)]
 enum Message {
@@ -114,7 +113,7 @@ pub fn run(
     config: Config,
     plugins: Vec<Plugin>,
     warnings: Vec<String>,
-) -> iced::Result {
+) -> uikit::Result {
     let mut app = App::new(config_path, config, plugins);
     app.instance = Some(instance);
     app.startup = startup;
@@ -122,18 +121,15 @@ pub fn run(
     launcher(app).run()
 }
 
-fn launcher(app: App) -> iced::Daemon<impl iced::Program<State = App, Message = Message>> {
+fn launcher(app: App) -> uikit::Daemon<impl uikit::Program<State = App, Message = Message>> {
     let state = RefCell::new(Some(app));
-    iced::daemon(
+    uikit::daemon(
         move || state.borrow_mut().take().expect("single daemon boot"),
         App::update,
         App::view,
     )
     .title("Ruri")
     .theme(theme::palette)
-    .style(theme::root)
-    .font(uikit::font::NERD_FONT_BYTES)
-    .default_font(uikit::font::NERD_FONT)
     .subscription(App::subscription)
 }
 
@@ -268,7 +264,7 @@ impl App {
             Message::ThemeSaved(result) => self.theme_saved(result),
             Message::OpenedPath(Ok(())) => return self.control(Control::Hide),
             Message::OpenedPath(Err(e)) => self.notice.show(NeonStatus::Error, e),
-            Message::Copy(text) => return iced::clipboard::write(text),
+            Message::Copy(text) => return uikit::clipboard::write(text),
             Message::DismissNotice => {
                 self.notice.clear();
                 if self.in_search() && self.menu.is_none() {

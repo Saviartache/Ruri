@@ -57,7 +57,7 @@ fn cancel_or_leave_the_field_keeps_the_current_shortcut() {
 
 #[test]
 fn recording_rejects_shell_shortcuts_queued_before_the_click_and_stops_on_focus_loss() {
-    use iced::keyboard::{Key, Modifiers, key::Named};
+    use uikit::keyboard::{Key, Modifiers, key::Named};
 
     let mut app = app();
     let binding = Binding::Launcher;

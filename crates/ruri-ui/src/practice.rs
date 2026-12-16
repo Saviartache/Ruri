@@ -1,13 +1,12 @@
-use super::{Element, Message, iced};
-use iced::keyboard::{Event, Key, Modifiers, key::Named};
-use iced::theme::Palette;
-use iced::widget::{column, container, rich_text, row, scrollable, span, text};
-use iced::{Center, Fill, Subscription, event};
+use super::{Element, Message};
 use ruri_protocol::{Language, language, tr};
 use std::time::Instant;
+use uikit::keyboard::{Event, Key, Modifiers, key::Named};
 use uikit::layout::gap;
-use uikit::tokens::ink;
-use uikit::widgets::Button;
+use uikit::theme::Palette;
+use uikit::widget::{column, row, text};
+use uikit::widgets::{Button, typing_line};
+use uikit::{Center, Fill, Subscription, event};
 
 #[derive(Debug, Clone)]
 pub(super) enum Change {
@@ -19,7 +18,7 @@ pub(super) enum Change {
 
 pub(super) fn events() -> Subscription<Message> {
     event::listen_with(|event, _, _| {
-        let iced::Event::Keyboard(Event::KeyPressed {
+        let uikit::Event::Keyboard(Event::KeyPressed {
             text,
             key,
             physical_key,
@@ -141,24 +140,7 @@ impl Practice {
             .on_press(Message::Practice(Change::Restart))
         ]
         .align_y(Center);
-        let muted = ink::level(&palette, ink::SECONDARY);
-        let spans: Vec<_> = line
-            .chars()
-            .enumerate()
-            .map(|(i, c)| {
-                let s = span::<(), iced::Font>(c.to_string());
-                match self.typed.get(i) {
-                    Some(true) => s.color(palette.success),
-                    Some(false) => s.color(palette.danger).underline(true),
-                    None if i == self.typed.len() => s
-                        .background(palette.primary)
-                        .color(uikit::color::on_accent(palette.primary, &palette)),
-                    None => s.color(muted),
-                }
-            })
-            .collect();
-        let body = rich_text(spans).size(25).line_height(1.65);
-        let passage = container(scrollable(container(body).width(Fill))).center_y(Fill);
+        let passage = typing_line(line, &self.typed, palette);
         column![header, passage, footer]
             .padding(gap::XL)
             .spacing(gap::LG)

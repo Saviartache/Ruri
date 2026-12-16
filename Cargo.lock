@@ -3474,7 +3474,7 @@ dependencies = [
  "ruri-core",
  "ruri-platform",
  "ruri-protocol",
- "rust-ui-kit",
+ "rust-ui-desktop",
  "tokio",
  "windows-sys 0.61.2",
  "x11-dl",
@@ -3509,6 +3509,14 @@ dependencies = [
  "hashlink",
  "libsqlite3-sys",
  "smallvec",
+]
+
+[[package]]
+name = "rust-ui-desktop"
+version = "0.39.0"
+dependencies = [
+ "iced",
+ "rust-ui-kit",
 ]
 
 [[package]]

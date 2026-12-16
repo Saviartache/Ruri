@@ -1,7 +1,7 @@
 use super::*;
-use iced::keyboard::{Key, Modifiers, key::Named};
 use ruri_core::session::Page;
 use ruri_protocol::{Action, Field, Kind, Outcome, Response, View};
+use uikit::keyboard::{Key, Modifiers, key::Named};
 
 mod focus;
 mod notices;
@@ -13,7 +13,7 @@ fn app() -> App {
 
 #[test]
 fn launcher_loads_and_selects_the_kit_font() {
-    let settings = iced::Program::settings(&launcher(app()));
+    let settings = uikit::Program::settings(&launcher(app()));
     assert_eq!(settings.default_font, uikit::font::NERD_FONT);
     assert!(
         settings

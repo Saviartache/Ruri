@@ -1,14 +1,13 @@
-use super::{
-    Change, Choice, Draft, Element, Message, Plugin, iced, msg, scroll, shortcut::Binding, tr,
-};
+use super::{Change, Choice, Draft, Element, Message, Plugin, msg, scroll, shortcut::Binding, tr};
 use crate::theme::ThemeOption;
-use iced::widget::{column, container, row, scrollable, text};
-use iced::{Center, Fill};
-use uikit::font::{glyph, icon};
+use uikit::font::glyph;
 use uikit::layout::{Sizable, gap};
 use uikit::scrollbar;
 use uikit::tokens::type_scale;
-use uikit::widgets::{Badge, Card, Select, Selectable, Slider, TextInput, Toggle};
+use uikit::widget::{column, container, row, scrollable, text};
+use uikit::widgets::settings::{card, detail, entry, heading, label, line, tab};
+use uikit::widgets::{Badge, Card, Select, Slider, TextInput, Toggle};
+use uikit::{Center, Fill, Shrink};
 
 mod plugin;
 
@@ -22,14 +21,9 @@ impl Draft {
             None => self.general(),
         };
         let panel = container(panel).padding(scrollbar::symmetric([gap::MD, gap::LG]));
-        let details = scrollable(panel)
-            .id(scroll::PANEL)
-            .width(Fill)
-            .height(Fill)
-            .direction(scrollbar::vertical())
-            .style(scrollbar::style());
+        let details = scrollable(panel).id(scroll::PANEL).fill();
         row![self.navigation(current), details]
-            .padding(iced::padding::left(gap::SM))
+            .padding(uikit::padding::left(gap::SM))
             .height(Fill)
             .into()
     }
@@ -38,8 +32,9 @@ impl Draft {
         let general = tab(
             tr("General", "Общие"),
             glyph::SLIDERS,
-            None,
+            msg(Change::Open(None)),
             current.is_none(),
+            scroll::SECTION,
         );
         let mut list = column![general].spacing(gap::XS);
         if !self.plugins.is_empty() {
@@ -48,14 +43,18 @@ impl Draft {
         }
         for (i, p) in self.plugins.iter().enumerate() {
             let glyph = crate::display::plugin_icon(p.manifest.host.icon);
-            list = list.push(tab(&p.manifest.name, glyph, Some(i), current == Some(i)));
+            list = list.push(tab(
+                &p.manifest.name,
+                glyph,
+                msg(Change::Open(Some(i))),
+                current == Some(i),
+                scroll::SECTION,
+            ));
         }
         let insets = scrollbar::insets(gap::SM, uikit::container::CARD_RADIUS);
         let sections = scrollable(list.padding(insets.content))
             .id(scroll::NAV)
-            .height(Fill)
-            .direction(scrollbar::vertical())
-            .style(scrollbar::style());
+            .height(Fill);
         let card = Card::new(sections)
             .w(NAVIGATION_WIDTH)
             .h(Fill)
@@ -70,7 +69,7 @@ impl Draft {
             Some(ThemeOption(config.theme)),
             |choice| msg(Change::Theme(choice.0)),
         )
-        .w(iced::Shrink);
+        .w(Shrink);
         let shortcut = column![
             label(if ruri_platform::wayland() {
                 tr(
@@ -117,59 +116,10 @@ impl Draft {
     }
 
     fn setting<'a>(&self, choice: Choice, content: impl Into<Element<'a>>) -> Element<'a> {
-        let item = container(content).width(Fill).padding(gap::SM);
-        if self.navigating && self.selected == choice {
-            item.id(scroll::CHOICE)
-                .style(uikit::container::list_row)
-                .into()
-        } else {
-            item.into()
-        }
+        entry(
+            content,
+            self.navigating && self.selected == choice,
+            scroll::CHOICE,
+        )
     }
-}
-
-fn tab(name: &str, glyph: char, index: Option<usize>, active: bool) -> Element<'_> {
-    let line = row![
-        icon(glyph).size(gap::XL).line_height(1.0),
-        text(name)
-            .size(type_scale::TITLE)
-            .wrapping(text::Wrapping::None)
-            .width(Fill)
-    ]
-    .spacing(gap::SM)
-    .align_y(Center);
-    let entry = Selectable::new(line)
-        .h(iced::Shrink)
-        .padding([gap::XS, gap::SM])
-        .selected(active)
-        .on_press(msg(Change::Open(index)));
-    let entry = container(entry).width(Fill);
-    if active {
-        entry.id(scroll::SECTION).into()
-    } else {
-        entry.into()
-    }
-}
-
-fn card<'a>(content: impl Into<Element<'a>>) -> Card<'a, Message> {
-    Card::new(content).padding(gap::SM)
-}
-
-fn label(title: &str) -> iced::widget::Text<'_> {
-    text(title)
-        .size(type_scale::LEAD)
-        .wrapping(text::Wrapping::WordOrGlyph)
-}
-
-fn heading(title: &str) -> Element<'_> {
-    container(label(title).size(type_scale::TITLE))
-        .padding(gap::SM)
-        .into()
-}
-
-fn line<'a>(title: &'a str, value: impl Into<Element<'a>>) -> Element<'a> {
-    row![label(title).width(Fill), value.into()]
-        .spacing(gap::MD)
-        .align_y(Center)
-        .into()
 }

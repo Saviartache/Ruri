@@ -61,6 +61,7 @@ jobs:
       - name: Check native dependencies
         shell: bash
         run: |
+          bash vendor/rust-ui-kit/scripts/check-consumer.sh
           graph="$(cargo tree --workspace --locked --prefix none)"
           if grep -E '^(iced_tiny_skia|gtk|gtk4|gtk-sys|gtk4-sys|libappindicator) v' <<< "$graph"; then
             echo 'Unexpected renderer or tray dependency'

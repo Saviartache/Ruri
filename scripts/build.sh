@@ -12,6 +12,7 @@ for tool in cargo "$CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER" upx zip unzip; do
 done
 
 source scripts/plugins.sh
+bash vendor/rust-ui-kit/scripts/check-consumer.sh
 cargo build --release --target "$target" --locked --target-dir "$target_dir" \
     -p ruri-desktop "${packages[@]}" --bin ruri --lib
 

@@ -74,13 +74,7 @@ impl App {
                 View::Table { columns, rows, .. } => {
                     page.selected = shift(page.selected, dy, rows.len());
                     page.column = shift(page.column, dx, columns.len());
-                    let offset = operation::AbsoluteOffset {
-                        x: Some(page.column.saturating_sub(2) as f32 * pages::CELL_WIDTH),
-                        y: Some(
-                            page.selected.saturating_sub(3) as f32 * uikit::control::CONTROL_HEIGHT,
-                        ),
-                    };
-                    return operation::scroll_to("results", offset);
+                    return pages::TABLE.reveal(page.selected, page.column, pages::COLUMN_CHARS);
                 }
                 _ => return Task::none(),
             }
@@ -225,7 +219,7 @@ impl App {
                 .get(page.selected)
                 .and_then(|r| r.cells.get(page.column))
         {
-            return iced::clipboard::write(pages::value(cell).into_owned());
+            return uikit::clipboard::write(pages::value(cell).into_owned());
         }
         Task::none()
     }

@@ -61,13 +61,6 @@ pub(super) fn palette(app: &App, _: window::Id) -> Theme {
     rendered(theme).clone()
 }
 
-pub(super) fn root(_: &App, theme: &Theme) -> iced::theme::Style {
-    iced::theme::Style {
-        background_color: iced::Color::TRANSPARENT,
-        text_color: theme.palette().text,
-    }
-}
-
 impl App {
     pub(super) fn switch_theme(&mut self) -> Task<Message> {
         if self.saving() {

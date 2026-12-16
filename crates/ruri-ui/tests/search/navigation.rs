@@ -1,9 +1,9 @@
 use super::*;
-use iced::advanced::subscription::{self, into_recipes};
-use iced::event::Status;
-use iced::futures::{StreamExt, stream};
-use iced::keyboard::{Key, Modifiers, key::Named};
 use ruri_protocol::{Command, Mode};
+use uikit::event::Status;
+use uikit::futures::{StreamExt, stream};
+use uikit::keyboard::{Key, Modifiers, key::Named};
+use uikit::subscription::{self, into_recipes};
 
 #[test]
 fn emoji_grid_uses_the_configured_width_and_resets_paging_on_input() {
@@ -70,7 +70,7 @@ fn plugin_and_search_command_share_the_plugin_prompt() {
 fn backspace(app: &App, repeat: bool, modifiers: Modifiers, status: Status) -> Option<Message> {
     let event = subscription::Event::Interaction {
         window: app.window.id.unwrap(),
-        event: iced::Event::Keyboard(keyboard::Event::KeyPressed {
+        event: uikit::Event::Keyboard(keyboard::Event::KeyPressed {
             key: Key::Named(Named::Backspace),
             modified_key: Key::Named(Named::Backspace),
             physical_key: keyboard::key::Physical::Code(keyboard::key::Code::Backspace),
@@ -83,7 +83,7 @@ fn backspace(app: &App, repeat: bool, modifiers: Modifiers, status: Status) -> O
     };
     let recipe = into_recipes(app.scope_navigation()).pop()?;
     let mut messages = recipe.stream(stream::iter([event]).boxed());
-    iced::futures::executor::block_on(messages.next())
+    uikit::futures::executor::block_on(messages.next())
 }
 
 #[test]

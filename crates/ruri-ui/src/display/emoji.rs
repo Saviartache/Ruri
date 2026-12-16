@@ -1,13 +1,6 @@
 use super::*;
-use iced::widget::column;
-use uikit::widgets::{Button, Select};
-
-#[cfg(target_os = "macos")]
-pub(super) const FONT: &str = "Apple Color Emoji";
-#[cfg(target_os = "linux")]
-pub(super) const FONT: &str = "Noto Color Emoji";
-#[cfg(windows)]
-pub(super) const FONT: &str = "Segoe UI Emoji";
+use uikit::widget::column;
+use uikit::widgets::{Button, Select, symbol_grid};
 
 impl App {
     pub(super) fn symbol_grid(&self) -> Option<(usize, &[String])> {
@@ -73,38 +66,14 @@ impl App {
         ]
         .spacing(gap::SM)
         .align_y(Center);
-        let mut grid = column![].spacing(gap::XS);
-        for (r, chunk) in search.results.chunks(columns).enumerate() {
-            let mut cells = row![].spacing(gap::XS);
-            for (c, hit) in chunk.iter().enumerate() {
-                let i = r * columns + c;
-                let emoji = text(&hit.item.title)
-                    .font(iced::Font::with_name(FONT))
-                    .shaping(text::Shaping::Advanced)
-                    .size(30);
-                let mut cell = container(emoji).center(Fill);
-                if i == search.selected {
-                    cell = cell.id(SELECTED);
-                }
-                cells = cells.push(
-                    Selectable::new(cell)
-                        .padding(0)
-                        .h(54.)
-                        .selected(i == search.selected)
-                        .on_press(Message::Pick(i)),
-                );
-            }
-            for _ in chunk.len()..columns {
-                cells = cells.push(iced::widget::Space::new().width(Fill));
-            }
-            grid = grid.push(cells);
-        }
-        let rows = scrollable(grid)
-            .id("results")
-            .height(Fill)
-            .width(Fill)
-            .direction(scrollbar::vertical())
-            .style(scrollbar::style());
+        let rows = symbol_grid(
+            search.results.iter().map(|hit| hit.item.title.as_str()),
+            columns,
+            search.selected,
+            Message::Pick,
+            "results",
+            SELECTED,
+        );
         column![bar, rows]
             .padding([gap::XS, gap::LG])
             .spacing(gap::SM)

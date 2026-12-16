@@ -18,7 +18,7 @@ enum Step {
 impl Paste {
     pub(super) fn start(target: Target, generation: u64, text: String) -> Task<Message> {
         // The UI thread processes the clipboard write before sampling the revision.
-        iced::clipboard::write(text.clone()).chain(Task::done(Message::Paste(Self {
+        uikit::clipboard::write(text.clone()).chain(Task::done(Message::Paste(Self {
             target,
             generation,
             step: Step::Verify(text),
@@ -37,7 +37,7 @@ impl Paste {
         match step {
             Step::Verify(text) => {
                 let revision = Target::clipboard_sequence();
-                iced::clipboard::read().map(move |actual| {
+                uikit::clipboard::read().map(move |actual| {
                     let valid = actual.as_ref() == Some(&text);
                     Message::Paste(Self {
                         target,

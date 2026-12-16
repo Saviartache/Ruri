@@ -1,12 +1,12 @@
 use super::*;
-use iced::futures::{SinkExt, Stream};
-use iced::keyboard::{
+use preferences::Change;
+use uikit::futures::{SinkExt, Stream};
+use uikit::keyboard::{
     Key, Modifiers,
     key::{Code, Named, Physical},
 };
-use iced::{Size, Subscription, event, stream};
-use preferences::Change;
 use uikit::window::frame;
+use uikit::{Size, Subscription, event, stream};
 
 mod placement;
 
@@ -17,7 +17,7 @@ pub(super) struct Window {
     pub(super) visible: bool,
     showing: Option<std::time::Instant>,
     #[cfg(target_os = "linux")]
-    centering: Option<iced::task::Handle>,
+    centering: Option<uikit::task::Handle>,
 }
 
 fn external() -> impl Stream<Item = Message> {
@@ -118,14 +118,14 @@ impl App {
                 Subscription::none()
             } else {
                 event::listen_with(|event, status, _| match event {
-                    iced::Event::Keyboard(event) => keyboard_message(event, status),
+                    uikit::Event::Keyboard(event) => keyboard_message(event, status),
                     _ => None,
                 })
                 .with(self.keyboard_generation)
                 .map(|(generation, (key, mods))| Message::WindowKey(generation, key, mods))
             },
             event::listen_with(|event, _, id| match event {
-                iced::Event::Window(
+                uikit::Event::Window(
                     event @ (window::Event::CloseRequested
                     | window::Event::Focused
                     | window::Event::Unfocused),
@@ -144,7 +144,7 @@ impl App {
             return Subscription::none();
         }
         event::listen_with(|event, status, _| match event {
-            iced::Event::Keyboard(keyboard::Event::KeyPressed {
+            uikit::Event::Keyboard(keyboard::Event::KeyPressed {
                 key: key @ Key::Named(Named::ArrowLeft | Named::ArrowRight),
                 modifiers,
                 ..
@@ -171,7 +171,7 @@ impl App {
             return Subscription::none();
         }
         event::listen_with(|event, status, _| match event {
-            iced::Event::Keyboard(keyboard::Event::KeyPressed {
+            uikit::Event::Keyboard(keyboard::Event::KeyPressed {
                 key: key @ Key::Named(Named::Backspace),
                 modifiers,
                 repeat: false,
@@ -222,29 +222,19 @@ impl App {
     }
 
     fn create_window(&mut self, visible: bool) -> Task<Message> {
-        let (id, task) = window::open(window::Settings {
-            size: self.size(),
-            #[cfg(not(target_os = "macos"))]
-            icon: Some(
-                window::icon::from_rgba(ruri_platform::APP_ICON.to_vec(), 64, 64)
-                    .expect("64 × 64 RGBA icon"),
-            ),
-            #[cfg(target_os = "linux")]
-            platform_specific: window::settings::PlatformSpecific {
-                application_id: "ruri".into(),
-                ..frame::platform()
-            },
-            #[cfg(not(target_os = "linux"))]
-            platform_specific: frame::platform(),
-            visible,
-            min_size: Some(frame::outer(Size::new(520., 320.))),
-            position: window::Position::Centered,
-            decorations: false,
-            transparent: true,
-            level: window::Level::AlwaysOnTop,
-            exit_on_close_request: false,
-            ..Default::default()
-        });
+        let settings = window::Settings::new(self.size())
+            .application_id("ruri")
+            .visible(visible)
+            .min_size(frame::outer(Size::new(520., 320.)))
+            .position(window::Position::Centered)
+            .level(window::Level::AlwaysOnTop)
+            .exit_on_close_request(false);
+        #[cfg(not(target_os = "macos"))]
+        let settings = settings.icon(Some(
+            window::icon::from_rgba(ruri_platform::APP_ICON.to_vec(), 64, 64)
+                .expect("64 × 64 RGBA icon"),
+        ));
+        let (id, task) = window::open(settings);
         self.window.id = Some(id);
         task.map(Message::Opened)
     }

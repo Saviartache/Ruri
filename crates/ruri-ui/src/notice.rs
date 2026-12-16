@@ -1,6 +1,6 @@
 use super::{Message, NeonStatus};
 use std::time::Duration;
-use uikit::iced::{Subscription, futures::stream};
+use uikit::{Subscription, futures::stream};
 
 pub(super) struct Notice {
     pub text: String,

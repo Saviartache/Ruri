@@ -1,7 +1,7 @@
 use super::*;
 use crate::fields;
-use iced::widget::column;
 use ruri_protocol::{Kind, Permission};
+use uikit::widget::column;
 use uikit::widgets::Button;
 
 impl Draft {
@@ -44,7 +44,7 @@ impl Draft {
                 let run = (p.enabled && !b.disabled).then(|| msg(Change::Command(i, j)));
                 let title = Button::secondary(&command.title)
                     .fill_w()
-                    .height(iced::Shrink)
+                    .height(Shrink)
                     .padding([gap::SM, gap::MD])
                     .on_press_maybe(run);
                 let alias = TextInput::new(tr("Alias", "Псевдоним"), &b.alias)
@@ -133,14 +133,4 @@ fn details(p: &Plugin) -> Card<'_, Message> {
     .spacing(gap::SM)
     .padding(gap::SM);
     card(details)
-}
-
-fn detail<'a>(name: &'static str, value: impl Into<std::borrow::Cow<'a, str>>) -> Element<'a> {
-    let value = text(value.into())
-        .size(type_scale::LEAD)
-        .width(Fill)
-        .wrapping(text::Wrapping::WordOrGlyph);
-    row![label(name).style(text::secondary).width(112), value]
-        .spacing(gap::MD)
-        .into()
 }

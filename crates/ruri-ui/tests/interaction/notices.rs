@@ -1,9 +1,9 @@
 use super::*;
-use iced::advanced::subscription::into_recipes;
-use iced::futures::{FutureExt, StreamExt, stream};
 use std::time::Duration;
+use uikit::futures::{FutureExt, StreamExt, stream};
+use uikit::subscription::into_recipes;
 
-fn next_notice(app: &App) -> iced::futures::stream::BoxStream<'static, Message> {
+fn next_notice(app: &App) -> uikit::futures::stream::BoxStream<'static, Message> {
     into_recipes(app.notice.expiry())
         .pop()
         .unwrap()

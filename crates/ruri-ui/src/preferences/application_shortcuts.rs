@@ -1,9 +1,9 @@
 use super::shortcut::Binding;
-use super::{Change, Draft, Element, Plugin, iced, msg, tr};
-use iced::widget::{column, row, text};
+use super::{Change, Draft, Element, Plugin, msg, tr};
 use ruri_protocol::Field;
 use uikit::layout::gap;
 use uikit::tokens::type_scale;
+use uikit::widget::{column, row, text};
 use uikit::widgets::{Button, TextInput};
 
 const MAX_ROWS: usize = 64;

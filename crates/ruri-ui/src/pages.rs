@@ -1,20 +1,20 @@
 use super::*;
-use iced::Fill;
-use iced::widget::{column, container, row, scrollable, text};
 use ruri_core::session::Page;
-use ruri_protocol::{ColumnType, TableRow, Value, View};
+use ruri_protocol::{Value, View};
 use std::borrow::Cow;
-use uikit::control::CONTROL_HEIGHT;
-use uikit::layout::{Sizable, gap};
+use uikit::Fill;
+use uikit::layout::gap;
 use uikit::scrollbar;
 use uikit::tokens::type_scale;
-use uikit::widgets::{Button, Card, Selectable};
+use uikit::widget::{column, row, scrollable, text};
+use uikit::widgets::{Table, TableColumn, TableScroll, copy_field};
 
 #[cfg(test)]
 #[path = "../tests/pages/mod.rs"]
 mod tests;
 
-pub(super) const CELL_WIDTH: f32 = 180.0;
+pub(super) const COLUMN_CHARS: usize = 22;
+pub(super) const TABLE: TableScroll = TableScroll::new("table-columns", "table-rows");
 
 pub(super) fn title(view: &View) -> &str {
     match view {
@@ -124,7 +124,12 @@ impl App {
             View::Detail { fields, .. } => {
                 content = content.spacing(gap::SM);
                 for (key, v) in fields {
-                    content = content.push(detail(key, v));
+                    content = content.push(copy_field(
+                        key,
+                        value(v),
+                        tr("Copy", "Копировать"),
+                        || Message::Copy(value(v).into_owned()),
+                    ));
                 }
             }
             View::Form { fields, .. } => {
@@ -138,77 +143,29 @@ impl App {
                     }
                 }
             }
-            View::Table { rows, columns, .. } => return table(page, columns, rows),
+            View::Table { rows, columns, .. } => {
+                let columns = columns.iter().enumerate().map(|(index, (name, _))| {
+                    TableColumn::new(name, COLUMN_CHARS, move |row| {
+                        rows[row]
+                            .cells
+                            .get(index)
+                            .map(|cell| value(cell).into_owned())
+                            .unwrap_or_default()
+                    })
+                });
+                return Table::cells(
+                    columns,
+                    rows.len(),
+                    Message::Cell,
+                    (page.selected, page.column),
+                )
+                .scroll(TABLE)
+                .into();
+            }
         }
         scrollable(content.width(Fill))
-            .direction(scrollbar::vertical())
-            .style(scrollbar::style())
             .height(Fill)
             .id("results")
             .into()
     }
-}
-
-fn detail<'a>(key: &'a str, v: &'a Value) -> Element<'a> {
-    let label = text(key)
-        .size(type_scale::LEAD)
-        .wrapping(text::Wrapping::WordOrGlyph)
-        .style(text::secondary);
-    let body = text(value(v))
-        .size(type_scale::TITLE)
-        .wrapping(text::Wrapping::WordOrGlyph);
-    let copy = Button::neutral(tr("Copy", "Копировать"))
-        .hug()
-        .build()
-        .on_press_with(move || Message::Copy(value(v).into_owned()));
-    let data = column![label, body].width(Fill).spacing(gap::XS);
-    Card::new(row![data, copy].spacing(gap::MD))
-        .padding(gap::MD)
-        .into()
-}
-
-fn table<'a>(
-    page: &Page,
-    columns: &'a [(String, ColumnType)],
-    rows: &'a [TableRow],
-) -> Element<'a> {
-    let mut headings = row![];
-    for (name, _) in columns {
-        let label = text(name)
-            .size(type_scale::LEAD)
-            .wrapping(text::Wrapping::WordOrGlyph)
-            .style(text::secondary);
-        headings = headings.push(container(label).width(CELL_WIDTH).padding(gap::SM));
-    }
-    let mut padding = scrollbar::safe(gap::MD);
-    padding.bottom += scrollbar::WIDTH;
-    let mut content =
-        column![container(headings).style(uikit::container::list_row)].padding(padding);
-    for (i, record) in rows.iter().enumerate() {
-        let mut line = row![];
-        for (j, v) in record.cells.iter().enumerate() {
-            let cell = text(value(v))
-                .size(type_scale::TITLE)
-                .wrapping(text::Wrapping::None);
-            line = line.push(
-                Selectable::new(cell)
-                    .selected(i == page.selected && j == page.column)
-                    .on_press(Message::Cell(i, j))
-                    .w(CELL_WIDTH)
-                    .h(CONTROL_HEIGHT)
-                    .padding(gap::SM),
-            );
-        }
-        content = content.push(line);
-    }
-    scrollable(content)
-        .direction(scrollable::Direction::Both {
-            horizontal: scrollbar::properties(),
-            vertical: scrollbar::properties(),
-        })
-        .style(scrollbar::style())
-        .width(Fill)
-        .height(Fill)
-        .id("results")
-        .into()
 }

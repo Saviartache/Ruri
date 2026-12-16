@@ -10,7 +10,7 @@ mod tests;
 /// Until a replacement arrives the previous rows stay visible but inert.
 pub(crate) struct Refresh {
     quick_access: bool,
-    timer: Option<iced::task::Handle>,
+    timer: Option<uikit::task::Handle>,
 }
 
 impl App {

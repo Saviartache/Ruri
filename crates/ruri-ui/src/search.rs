@@ -35,7 +35,7 @@ impl App {
 
     pub(super) fn receive(&mut self, event: Event) -> Task<Message> {
         if matches!(event, Event::Stopped) {
-            return iced::exit();
+            return uikit::exit();
         }
         if self.quitting {
             return Task::none();
@@ -227,7 +227,7 @@ impl App {
     fn host(&mut self, op: HostOperation) -> Task<Message> {
         let reveal = matches!(op, HostOperation::RevealPath(_));
         match op {
-            HostOperation::Copy(text) => iced::clipboard::write(text),
+            HostOperation::Copy(text) => uikit::clipboard::write(text),
             HostOperation::Paste(text) => {
                 if let Some(target) = self.target.filter(|t| t.handle().is_some()) {
                     return Paste::start(target, self.next_id, text);
@@ -239,7 +239,7 @@ impl App {
                         "Скопировано · Предыдущее окно недоступно",
                     ),
                 );
-                iced::clipboard::write(text)
+                uikit::clipboard::write(text)
             }
             HostOperation::OpenPath(path) | HostOperation::RevealPath(path) => Task::perform(
                 async move {

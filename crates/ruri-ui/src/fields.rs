@@ -1,35 +1,20 @@
 use super::*;
-use iced::Fill;
-use iced::keyboard::{Key, key::Named};
-use iced::widget::{column, container, text};
 use ruri_core::session::Page;
 use ruri_protocol::{Field, Kind, Manifest, Settings, View};
 use uikit::control::{self, CONTROL_HEIGHT};
+use uikit::keyboard::{Key, key::Named};
 use uikit::layout::{Sizable, gap};
-use uikit::tokens::type_scale;
-use uikit::widgets::{Checkbox, Select, TextEditor, TextInput, Toggle};
+use uikit::menu::Choice;
+use uikit::widget::container;
+use uikit::widgets::{Checkbox, Select, TextEditor, TextInput, Toggle, settings};
 
 const EDITOR_HEIGHT: f32 = 122.0;
 
-#[derive(Clone, Copy, PartialEq)]
-pub(super) struct SelectOption<'a> {
-    pub(super) value: &'a str,
-    label: &'a str,
-}
-
-impl<'a> SelectOption<'a> {
-    pub(super) fn new(value: &'a str, manifest: Option<&'a Manifest>) -> Self {
-        Self {
-            value,
-            label: manifest.map_or(value, |m| m.option_label(value)),
-        }
-    }
-}
-
-impl std::fmt::Display for SelectOption<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.label)
-    }
+pub(super) fn option<'a>(
+    value: &'a str,
+    manifest: Option<&'a Manifest>,
+) -> Choice<&'a str, &'a str> {
+    Choice(manifest.map_or(value, |m| m.option_label(value)), value)
 }
 
 pub(super) fn height(kind: &Kind) -> f32 {
@@ -83,12 +68,8 @@ pub(super) fn field<'a>(
     editors: &'a Editors,
     manifest: Option<&'a Manifest>,
 ) -> Element<'a> {
-    let label = text(&descriptor.title)
-        .size(type_scale::LEAD)
-        .line_height(control::line_height())
-        .wrapping(text::Wrapping::WordOrGlyph);
     let control = input(descriptor, key, values, editors, manifest);
-    column![label, control].width(Fill).spacing(gap::XS).into()
+    settings::field(&descriptor.title, control)
 }
 
 pub(super) fn input<'a>(
@@ -115,11 +96,11 @@ pub(super) fn input<'a>(
                 .into()
         }
         Kind::Select(options) => {
-            let option = |v: &'a String| SelectOption::new(v, manifest);
+            let localized = |value: &'a String| option(value, manifest);
             Select::new(
-                options.iter().map(option),
-                options.iter().find(|o| *o == value).map(option),
-                move |selected| change(selected.value.to_owned()),
+                options.iter().map(localized),
+                options.iter().find(|o| *o == value).map(localized),
+                move |Choice(_, selected)| change(selected.to_owned()),
             )
             .into()
         }

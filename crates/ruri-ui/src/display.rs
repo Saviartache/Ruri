@@ -1,19 +1,18 @@
 use super::*;
-use iced::widget::{column, container, row, scrollable, stack, text};
-use iced::{Center, Fill};
 use ruri_protocol::{Action, Icon, SearchResult};
-use uikit::font::{ICON_SIZE, glyph, icon};
+use uikit::font::{glyph, symbol};
 use uikit::layout::{Sizable, gap};
 use uikit::scrollbar;
 use uikit::tokens::type_scale;
-use uikit::widgets::{Draggable, Modal, Selectable, modal};
-use uikit::window::{Frame, frame, header, resize_grip};
+use uikit::widget::{column, container, row, scrollable, text};
+use uikit::widgets::{Choice, Draggable, Modal, modal};
+use uikit::window::{Bar, frame};
+use uikit::{Center, Fill};
 
 mod emoji;
 mod results;
 mod toolbar;
 
-const ROW_HEIGHT: f32 = 54.0;
 pub(super) const SELECTED: &str = "selected-row";
 
 fn action_icon(action: &Action) -> char {
@@ -32,23 +31,20 @@ fn action_icon(action: &Action) -> char {
     }
 }
 
-fn symbol(code: char) -> iced::widget::Text<'static> {
-    icon(code)
-        .size(ICON_SIZE)
-        .line_height(text::LineHeight::Relative(1.0))
-}
-
 pub(super) use results::{item, plugin_icon};
 
 impl App {
-    pub(super) fn view(&self, id: window::Id) -> Element<'_> {
-        let title = header(id, "Ruri")
-            .on_close(Message::Control(Control::Hide))
-            .on_minimize(Message::Minimize)
-            .without_maximize()
-            .extra(self.header_extra())
-            .rounded(frame::RADIUS);
-        let title = Draggable::new(title).on_pick(Message::Drag);
+    pub(super) fn view(&self, _: window::Id) -> window::View<'_, Message> {
+        let mut bar = Bar::new(
+            "Ruri",
+            Message::Control(Control::Hide),
+            Message::Minimize,
+            Message::SwitchTheme,
+        )
+        .on_drag(Message::Drag);
+        if self.pending.is_some() || !self.searching.is_empty() {
+            bar = bar.extra(uikit::widgets::note(tr("Working…", "Выполняется…")));
+        }
         let body: Element<'_> = if let Some((prompt, _, _)) = &self.confirmation {
             Modal::new(modal::line(prompt).wrapping(text::Wrapping::WordOrGlyph))
                 .title(tr("Confirm action", "Подтверждение действия"))
@@ -64,46 +60,34 @@ impl App {
             column![self.toolbar(), self.content()]
                 .width(Fill)
                 .height(Fill)
-                .padding(iced::padding::bottom(inset))
+                .padding(uikit::padding::bottom(inset))
                 .into()
         };
-        let screen = column![title, container(body).height(Fill).width(Fill)];
-        let grip = container(resize_grip(Message::Resize))
-            .align_right(Fill)
-            .align_bottom(Fill);
-        Frame::new(stack![screen, grip]).into()
+        window::View::layered(
+            bar,
+            container(body).height(Fill).width(Fill),
+            false,
+            Some(window::grip(Message::Resize, None)),
+        )
     }
 
     fn content(&self) -> Element<'_> {
         if let Some(selected) = self.menu {
             let mut list = column![].width(Fill);
             for (i, action) in self.actions().iter().enumerate() {
-                let label = text(&action.title)
-                    .size(type_scale::TITLE)
-                    .wrapping(text::Wrapping::None);
-                let mut line = row![
-                    symbol(action_icon(action)),
-                    container(label).width(Fill).clip(true)
-                ]
-                .align_y(Center)
-                .spacing(gap::MD);
-                if i == selected {
-                    line = line.push(text("Enter").size(type_scale::BODY));
-                }
-                let mut content = container(line).center_y(Fill);
-                if i == selected {
-                    content = content.id(SELECTED);
-                }
+                let active = i == selected;
                 list = list.push(
-                    Selectable::new(content)
-                        .padding([0.0, gap::MD])
-                        .selected(i == selected)
-                        .on_press(Message::Execute(i)),
+                    Choice::new(
+                        symbol(action_icon(action)),
+                        &action.title,
+                        Message::Execute(i),
+                    )
+                    .compact()
+                    .selected(active, SELECTED)
+                    .source(if active { "Enter" } else { "" }),
                 );
             }
             return scrollable(list.padding(scrollbar::symmetric([gap::XS, gap::LG])))
-                .direction(scrollbar::vertical())
-                .style(scrollbar::style())
                 .id("actions")
                 .width(Fill)
                 .height(Fill)
