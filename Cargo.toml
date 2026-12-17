@@ -15,7 +15,7 @@ ruri-core = { path = "crates/ruri-core" }
 ruri-platform = { path = "crates/ruri-platform" }
 ruri-storage = { path = "crates/ruri-storage" }
 ruri-ui = { path = "crates/ruri-ui" }
-uikit = { package = "rust-ui-desktop", path = "vendor/rust-ui-kit/desktop", default-features = false, features = ["tokio", "x11", "wayland", "image-without-codecs", "nerd-font"] }
+uikit = { package = "rust-ui-kit", path = "vendor/rust-ui-kit", default-features = false, features = ["tokio", "x11", "wayland", "image-without-codecs", "nerd-font"] }
 tokio = { version = "1.54.1", default-features = false }
 interprocess = "2.4.11"
 global-hotkey = "0.11.0"

@@ -50,8 +50,8 @@ impl App {
                 .title(tr("Confirm action", "Подтверждение действия"))
                 .tone(modal::Tone::Caution)
                 .rounded(frame::RADIUS)
-                .action(tr("Confirm", "Подтвердить"), Message::Confirm)
-                .action(tr("Cancel  Esc", "Отмена  Esc"), Message::Back)
+                .frame_action(tr("Confirm", "Подтвердить"), Message::Confirm)
+                .frame_action(tr("Cancel  Esc", "Отмена  Esc"), Message::Back)
                 .into()
         } else if let Some(practice) = &self.practice {
             practice.view(theme::rendered(self.config.theme).palette())
