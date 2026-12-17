@@ -1,28 +1,14 @@
 use super::*;
 use ruri_core::session::Page;
 use ruri_protocol::{Field, Kind, Manifest, Settings, View};
-use uikit::control::{self, CONTROL_HEIGHT};
 use uikit::keyboard::{Key, key::Named};
-use uikit::layout::{Sizable, gap};
-use uikit::menu::Choice;
-use uikit::widget::container;
-use uikit::widgets::{Checkbox, Select, TextEditor, TextInput, Toggle, settings};
+use uikit::layout::Sizable;
+use uikit::widgets::{Checkbox, Select, TextEditor, TextInput, Toggle, form};
 
 const EDITOR_HEIGHT: f32 = 122.0;
 
-pub(super) fn option<'a>(
-    value: &'a str,
-    manifest: Option<&'a Manifest>,
-) -> Choice<&'a str, &'a str> {
-    Choice(manifest.map_or(value, |m| m.option_label(value)), value)
-}
-
-pub(super) fn height(kind: &Kind) -> f32 {
-    let input = match kind {
-        Kind::Multiline => EDITOR_HEIGHT,
-        _ => CONTROL_HEIGHT,
-    };
-    control::LINE_HEIGHT + gap::XS + input
+pub(super) fn option<'a>(value: &'a str, manifest: Option<&'a Manifest>) -> (&'a str, &'a str) {
+    (value, manifest.map_or(value, |m| m.option_label(value)))
 }
 
 pub(super) fn editors(page: &Page) -> Editors {
@@ -69,7 +55,7 @@ pub(super) fn field<'a>(
     manifest: Option<&'a Manifest>,
 ) -> Element<'a> {
     let control = input(descriptor, key, values, editors, manifest);
-    settings::field(&descriptor.title, control)
+    form::stacked(&descriptor.title, control)
 }
 
 pub(super) fn input<'a>(
@@ -85,25 +71,16 @@ pub(super) fn input<'a>(
         move |value| Message::Field(key.clone(), value)
     };
     match &descriptor.kind {
-        Kind::Checkbox => container(
-            Checkbox::new("", value == "true").on_toggle(move |on| change(on.to_string())),
+        Kind::Checkbox => Checkbox::mark(value == "true", move |on| change(on.to_string())),
+        Kind::Toggle => Toggle::new(value == "true")
+            .on_toggle(move |on| change(on.to_string()))
+            .into(),
+        Kind::Select(options) => Select::keyed(
+            options.iter().map(|value| option(value, manifest)),
+            Some(value.as_str()),
+            move |selected| change(selected.to_owned()),
         )
-        .center_y(CONTROL_HEIGHT)
         .into(),
-        Kind::Toggle => {
-            container(Toggle::new(value == "true").on_toggle(move |on| change(on.to_string())))
-                .center_y(CONTROL_HEIGHT)
-                .into()
-        }
-        Kind::Select(options) => {
-            let localized = |value: &'a String| option(value, manifest);
-            Select::new(
-                options.iter().map(localized),
-                options.iter().find(|o| *o == value).map(localized),
-                move |Choice(_, selected)| change(selected.to_owned()),
-            )
-            .into()
-        }
         Kind::Multiline if editors.contains_key(&key) => TextEditor::new(&editors[&key])
             .id(key.clone())
             .key_binding(editor_binding)

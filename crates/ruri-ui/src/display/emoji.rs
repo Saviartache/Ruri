@@ -1,6 +1,6 @@
 use super::*;
-use uikit::widget::column;
-use uikit::widgets::{Button, Select, symbol_grid};
+use uikit::widgets::column;
+use uikit::widgets::{Select, Stepper, symbol_grid};
 
 impl App {
     pub(super) fn symbol_grid(&self) -> Option<(usize, &[String])> {
@@ -53,19 +53,21 @@ impl App {
             tr("No matching symbols", "Символы не найдены"),
             |h| h.item.subtitle.as_str(),
         );
-        let bar = row![
-            groups,
-            container(text(caption).size(type_scale::LEAD))
-                .width(Fill)
-                .clip(true),
-            Button::icon(glyph::ARROW_LEFT)
-                .on_press_maybe(page.checked_sub(1).map(|p| Message::Emoji(group, p))),
-            text((page + 1).to_string()),
-            Button::icon(glyph::ARROW_RIGHT)
-                .on_press_maybe(next.then_some(Message::Emoji(group, page + 1)))
-        ]
-        .spacing(gap::SM)
-        .align_y(Center);
+        let pages = Stepper::pages(
+            (
+                tr("Previous", "Назад"),
+                page.checked_sub(1).map(|p| Message::Emoji(group, p)),
+            ),
+            (
+                tr("Next", "Далее"),
+                (next && page < 100).then_some(Message::Emoji(group, page + 1)),
+            ),
+        )
+        .value((page + 1).to_string());
+        let caption = Ellipsis::new(caption, type_scale::LEAD, Tone::Normal);
+        let bar = row![groups, caption, pages]
+            .spacing(gap::SM)
+            .align_y(Center);
         let rows = symbol_grid(
             search.results.iter().map(|hit| hit.item.title.as_str()),
             columns,

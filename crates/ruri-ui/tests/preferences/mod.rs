@@ -206,9 +206,8 @@ fn localized_selection_keeps_the_wire_value_and_reset_default() {
     draft.adjust(1);
     let p = &draft.plugins[0];
     let choice = fields::option(&p.settings["body"], Some(&p.manifest));
-    assert_eq!(choice.to_string(), "Копировать");
-    assert_eq!(choice.1, "Copy");
-    assert_eq!(fields::option("Copy", None).to_string(), "Copy");
+    assert_eq!(choice, ("Copy", "Копировать"));
+    assert_eq!(fields::option("Copy", None), ("Copy", "Copy"));
     assert!(fields::validate(&p.manifest.settings, &p.settings).is_ok());
     let _ = app.preferences(Change::Reset(0));
     assert_eq!(

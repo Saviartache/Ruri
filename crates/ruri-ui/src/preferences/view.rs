@@ -1,13 +1,13 @@
 use super::{Change, Choice, Draft, Element, Message, Plugin, msg, scroll, shortcut::Binding, tr};
-use crate::theme::ThemeOption;
+use crate::theme;
+use uikit::Shrink;
 use uikit::font::glyph;
 use uikit::layout::{Sizable, gap};
-use uikit::scrollbar;
 use uikit::tokens::type_scale;
-use uikit::widget::{column, container, row, scrollable, text};
-use uikit::widgets::settings::{card, detail, entry, heading, label, line, tab};
-use uikit::widgets::{Badge, Card, Select, Slider, TextInput, Toggle};
-use uikit::{Center, Fill, Shrink};
+use uikit::widgets::settings::{self, card, detail, entry, heading, line, tab};
+use uikit::widgets::{
+    Badge, Card, Column, Label, Select, Slider, TextInput, Toggle, column, container, form,
+};
 
 mod plugin;
 
@@ -20,15 +20,16 @@ impl Draft {
             Some(i) => self.plugin(i, &self.plugins[i]),
             None => self.general(),
         };
-        let panel = container(panel).padding(scrollbar::symmetric([gap::MD, gap::LG]));
-        let details = scrollable(panel).id(scroll::PANEL).fill();
-        row![self.navigation(current), details]
-            .padding(uikit::padding::left(gap::SM))
-            .height(Fill)
-            .into()
+        settings::panel(
+            self.navigation(current),
+            panel,
+            NAVIGATION_WIDTH,
+            scroll::NAV,
+            scroll::PANEL,
+        )
     }
 
-    fn navigation(&self, current: Option<usize>) -> Element<'_> {
+    fn navigation(&self, current: Option<usize>) -> Column<'_, Message> {
         let general = tab(
             tr("General", "Общие"),
             glyph::SLIDERS,
@@ -36,10 +37,9 @@ impl Draft {
             current.is_none(),
             scroll::SECTION,
         );
-        let mut list = column![general].spacing(gap::XS);
+        let mut list = column![general];
         if !self.plugins.is_empty() {
-            let plugins = Badge::new(tr("Plugins", "Плагины"));
-            list = list.push(container(plugins).padding([gap::SM, gap::MD]));
+            list = list.push(settings::group(tr("Plugins", "Плагины")));
         }
         for (i, p) in self.plugins.iter().enumerate() {
             let glyph = crate::display::plugin_icon(p.manifest.host.icon);
@@ -51,41 +51,29 @@ impl Draft {
                 scroll::SECTION,
             ));
         }
-        let insets = scrollbar::insets(gap::SM, uikit::container::CARD_RADIUS);
-        let sections = scrollable(list.padding(insets.content))
-            .id(scroll::NAV)
-            .height(Fill);
-        let card = Card::new(sections)
-            .w(NAVIGATION_WIDTH)
-            .h(Fill)
-            .padding(insets.around);
-        container(card).padding([gap::MD, 0.0]).into()
+        list
     }
 
     fn general(&self) -> Element<'_> {
         let config = &self.config;
-        let theme = Select::new(
-            ThemeOption::all(),
-            Some(ThemeOption(config.theme)),
-            |choice| msg(Change::Theme(choice.0)),
-        )
+        let theme = Select::keyed(theme::choices(), Some(config.theme), |theme| {
+            msg(Change::Theme(theme))
+        })
         .w(Shrink);
-        let shortcut = column![
-            label(if ruri_platform::wayland() {
+        let shortcut = form::stacked(
+            if ruri_platform::wayland() {
                 tr(
                     "X11 shortcut · In Wayland bind ruri --toggle in your compositor",
                     "Сочетание для X11 · В Wayland назначьте ruri --toggle в композиторе",
                 )
             } else {
                 tr("Global shortcut", "Глобальное сочетание клавиш")
-            }),
+            },
             self.shortcut_input(Binding::Launcher, &config.shortcut),
-        ]
-        .padding(gap::SM)
-        .spacing(gap::SM);
+        );
         let window = column![
             heading(tr("Launcher", "Окно запуска")),
-            shortcut,
+            container(shortcut).padding(gap::SM),
             self.setting(Choice::Theme, line(tr("Theme", "Тема"), theme)),
             self.setting(
                 Choice::Keep,
@@ -100,13 +88,10 @@ impl Draft {
         ]
         .spacing(gap::XS);
         let delay = config.debounce_ms as u16;
-        let input = column![
-            line(
-                tr("Input delay", "Задержка ввода"),
-                Badge::accent(format!("{delay} {}", tr("ms", "мс"))),
-            ),
-            Slider::new(0..=500, delay, |v| msg(Change::Delay(v))),
-        ];
+        let input = Slider::new(0..=500, delay, |v| msg(Change::Delay(v))).labeled(
+            tr("Input delay", "Задержка ввода"),
+            Badge::accent(format!("{delay} {}", tr("ms", "мс"))),
+        );
         let search = column![
             heading(tr("Search", "Поиск")),
             self.setting(Choice::Delay, input)

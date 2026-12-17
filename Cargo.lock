@@ -3513,9 +3513,11 @@ dependencies = [
 
 [[package]]
 name = "rust-ui-kit"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "iced",
+ "unicode-segmentation",
+ "unicode-width",
 ]
 
 [[package]]

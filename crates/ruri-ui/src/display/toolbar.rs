@@ -2,8 +2,7 @@ use super::*;
 use ruri_protocol::View;
 use std::sync::LazyLock;
 use uikit::control::CONTROL_HEIGHT;
-use uikit::widget::{Row, image};
-use uikit::widgets::{Button, ButtonVariant, Neon, TextInput, status_line};
+use uikit::widgets::{Button, ButtonVariant, Cover, Neon, Row, TextInput, image, status_line};
 
 impl App {
     fn section(&self) -> Option<&str> {
@@ -22,7 +21,7 @@ impl App {
     pub(super) fn toolbar(&self) -> Element<'_> {
         static LOGO: LazyLock<image::Handle> =
             LazyLock::new(|| image::Handle::from_rgba(64, 64, ruri_platform::APP_ICON.as_slice()));
-        let logo = image(LOGO.clone()).width(32).height(32);
+        let logo = Cover::image(LOGO.clone()).wh(32, 32);
         let mut bar = row![Draggable::new(logo).on_pick(Message::Drag)]
             .spacing(gap::SM)
             .align_y(Center)
@@ -30,13 +29,8 @@ impl App {
         let section = self.section();
         let search = &self.session.search;
         let field: Element<'_> = if let Some(name) = section {
-            let label = text(name)
-                .size(type_scale::TITLE)
-                .wrapping(text::Wrapping::None);
-            container(label)
-                .width(Fill)
-                .center_y(CONTROL_HEIGHT)
-                .clip(true)
+            Ellipsis::new(name, type_scale::TITLE, Tone::Normal)
+                .h(CONTROL_HEIGHT)
                 .into()
         } else {
             let prompt = search.scope.as_ref().map_or_else(
@@ -100,10 +94,7 @@ impl App {
         };
         let enabled = page.is_some() || !self.search_stale();
         let primary = if page.is_some() {
-            let title = text(&action.title)
-                .size(type_scale::LEAD)
-                .wrapping(text::Wrapping::None);
-            Button::new(container(title).max_width(130).clip(true))
+            Button::new(Ellipsis::new(&action.title, type_scale::LEAD, Tone::Inherit).w(130.))
         } else {
             Button::icon(action_icon(action)).variant(ButtonVariant::Primary)
         };

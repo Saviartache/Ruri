@@ -5,9 +5,8 @@ use std::borrow::Cow;
 use uikit::Fill;
 use uikit::layout::gap;
 use uikit::scrollbar;
-use uikit::tokens::type_scale;
-use uikit::widget::{column, row, scrollable, text};
-use uikit::widgets::{Table, TableColumn, TableScroll, copy_field};
+use uikit::widgets::column;
+use uikit::widgets::{ChoiceList, Table, TableColumn, TableScroll, copy_field, form};
 
 #[cfg(test)]
 #[path = "../tests/pages/mod.rs"]
@@ -66,18 +65,7 @@ impl App {
             let delta = if mods.shift() { fields.len() - 1 } else { 1 };
             p.selected = (p.selected + delta) % fields.len();
             let id = fields[p.selected].id.clone();
-            let offset = fields[..p.selected]
-                .iter()
-                .map(|f| fields::height(&f.kind) + gap::LG)
-                .sum::<f32>();
-            return operation::scroll_to(
-                "results",
-                operation::AbsoluteOffset {
-                    x: None,
-                    y: Some((offset - 160.).max(0.)),
-                },
-            )
-            .chain(operation::focus(id));
+            return scrollbar::reveal("results", display::SELECTED).chain(operation::focus(id));
         }
         if let Some(field) = fields.get(p.selected) {
             let delta = match key {
@@ -97,29 +85,13 @@ impl App {
         let mut content = column![].padding(scrollbar::symmetric([gap::XS, gap::LG]));
         match &page.view {
             View::List { items, .. } => {
-                let mut previous = None;
                 let host = self.plugin(&page.plugin).map(|p| &p.manifest.host);
-                for (i, item) in items.iter().enumerate() {
-                    if previous != item.group.as_ref()
-                        && let Some(group) = &item.group
-                    {
-                        content = content.push(
-                            text(group)
-                                .size(type_scale::LEAD)
-                                .wrapping(text::Wrapping::WordOrGlyph)
-                                .style(text::secondary),
-                        );
-                    }
-                    previous = item.group.as_ref();
-                    content = content.push(display::item(
-                        item,
-                        i,
-                        page.selected == i,
-                        host,
-                        "",
-                        self.config.theme,
-                    ));
-                }
+                let rows = items.iter().enumerate().map(|(i, item)| {
+                    let row =
+                        display::item(item, i, page.selected == i, host, "", self.config.theme);
+                    (item.group.as_deref(), row)
+                });
+                return ChoiceList::grouped(rows).id("results").into();
             }
             View::Detail { fields, .. } => {
                 content = content.spacing(gap::SM);
@@ -137,9 +109,11 @@ impl App {
                 if let Some(editors) = self.editors.last() {
                     for (i, f) in fields.iter().enumerate() {
                         let input = fields::field(f, f.id.clone(), &page.values, editors, None);
-                        let mark = if i == page.selected { "›" } else { "" };
-                        content =
-                            content.push(row![text(mark).width(18).style(text::primary), input]);
+                        content = content.push(form::marked(
+                            input,
+                            i == page.selected,
+                            display::SELECTED,
+                        ));
                     }
                 }
             }
@@ -163,7 +137,7 @@ impl App {
                 .into();
             }
         }
-        scrollable(content.width(Fill))
+        scrollbar::pane(content.width(Fill))
             .height(Fill)
             .id("results")
             .into()

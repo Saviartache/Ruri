@@ -24,8 +24,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use tokio::sync::mpsc;
-use uikit::widget::{operation, text_editor};
-use uikit::widgets::NeonStatus;
+use uikit::widgets::{NeonStatus, operation, text_editor};
 use uikit::{Task, Theme, keyboard, window};
 
 type Editors = BTreeMap<String, text_editor::Content>;

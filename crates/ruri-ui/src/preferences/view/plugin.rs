@@ -1,8 +1,7 @@
 use super::*;
 use crate::fields;
 use ruri_protocol::{Kind, Permission};
-use uikit::widget::column;
-use uikit::widgets::Button;
+use uikit::widgets::{Button, column};
 
 impl Draft {
     pub(super) fn plugin<'a>(&'a self, i: usize, p: &'a Plugin) -> Element<'a> {
@@ -31,35 +30,20 @@ impl Draft {
         if !m.commands.is_empty() {
             let mut actions = column![heading(tr("Commands", "Команды"))].spacing(gap::SM);
             if ruri_platform::wayland() {
-                actions = actions.push(
-                    label(tr(
-                        "Hotkeys apply to X11 sessions. Use aliases in Wayland.",
-                        "Горячие клавиши работают в X11. В Wayland используйте псевдонимы.",
-                    ))
-                    .style(text::secondary),
-                );
+                actions = actions.push(Label::muted(tr(
+                    "Hotkeys apply to X11 sessions. Use aliases in Wayland.",
+                    "Горячие клавиши работают в X11. В Wayland используйте псевдонимы.",
+                )));
             }
             for (j, command) in m.commands.iter().enumerate() {
                 let b = &command.binding;
                 let run = (p.enabled && !b.disabled).then(|| msg(Change::Command(i, j)));
-                let title = Button::secondary(&command.title)
-                    .fill_w()
-                    .height(Shrink)
-                    .padding([gap::SM, gap::MD])
-                    .on_press_maybe(run);
                 let alias = TextInput::new(tr("Alias", "Псевдоним"), &b.alias)
                     .on_input(move |s| msg(Change::Alias(i, j, s)));
                 let key = self.shortcut_input(Binding::Command(i, j), &b.shortcut);
                 let enabled =
                     Toggle::new(!b.disabled).on_toggle(move |v| msg(Change::Available(i, j, v)));
-                let bindings = row![
-                    container(alias).width(Fill),
-                    container(key).width(Fill),
-                    enabled
-                ]
-                .spacing(gap::SM)
-                .align_y(Center);
-                actions = actions.push(column![title, bindings].spacing(gap::XS));
+                actions = actions.push(settings::command(&command.title, run, alias, key, enabled));
             }
             sections = sections.push(card(actions));
         }
@@ -68,9 +52,9 @@ impl Draft {
 
     fn access<'a>(&self, i: usize, p: &'a Plugin) -> Card<'a, Message> {
         let m = &p.manifest;
-        let mut title = column![label(&m.name).size(type_scale::TITLE)].spacing(gap::XS);
+        let mut title = column![Label::title(&m.name)].spacing(gap::XS);
         if !m.description.is_empty() {
-            title = title.push(label(&m.description).style(text::secondary));
+            title = title.push(Label::muted(&m.description));
         }
         let enable = Toggle::new(p.enabled).on_toggle(move |v| msg(Change::Enabled(i, v)));
         let access = column![
@@ -82,12 +66,11 @@ impl Draft {
             return card(access);
         }
         let global = Toggle::new(p.global).on_toggle(move |v| msg(Change::Global(i, v)));
-        let note = label(tr(
+        let note = Label::muted(tr(
             "Enable only trusted plugins. Global search shares your queries.",
             "Включайте только проверенные плагины. При глобальном поиске они получают ваши запросы.",
         ))
-            .size(type_scale::BODY)
-            .style(text::secondary);
+        .size(type_scale::BODY);
         card(
             access
                 .push(self.setting(
@@ -121,7 +104,7 @@ fn details(p: &Plugin) -> Card<'_, Message> {
         permissions.collect::<Vec<_>>().join(", ")
     };
     let details = column![
-        label(tr("Plugin details", "О плагине")).size(type_scale::TITLE),
+        Label::title(tr("Plugin details", "О плагине")),
         detail(tr("Identifier", "Идентификатор"), &m.id),
         detail(tr("Version", "Версия"), &m.version),
         detail(tr("Permissions", "Разрешения"), permissions),

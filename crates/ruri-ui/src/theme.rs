@@ -1,56 +1,32 @@
 use super::*;
-use std::fmt;
-use std::sync::OnceLock;
 use uikit::ThemeType;
 
-#[derive(Clone, Copy, PartialEq)]
-pub(super) struct ThemeOption(pub AppTheme);
-
-impl ThemeOption {
-    fn from_kit(kit: ThemeType) -> Self {
-        Self(match kit {
-            ThemeType::LightBlue => AppTheme::LightBlue,
-            ThemeType::LightGreen => AppTheme::LightGreen,
-            ThemeType::LightOrange => AppTheme::LightOrange,
-            ThemeType::LightPurple => AppTheme::LightPurple,
-            ThemeType::Dark => AppTheme::Dark,
-        })
-    }
-
-    pub(super) fn all() -> impl Iterator<Item = Self> {
-        ThemeType::ALL.iter().copied().map(Self::from_kit)
-    }
-
-    fn index(self) -> usize {
-        Self::all()
-            .position(|option| option == self)
-            .expect("every Ruri theme has a UI-kit palette")
+pub(super) fn kit(theme: AppTheme) -> ThemeType {
+    match theme {
+        AppTheme::LightBlue => ThemeType::LightBlue,
+        AppTheme::LightGreen => ThemeType::LightGreen,
+        AppTheme::LightOrange => ThemeType::LightOrange,
+        AppTheme::LightPurple => ThemeType::LightPurple,
+        AppTheme::Dark => ThemeType::Dark,
     }
 }
 
-impl fmt::Display for ThemeOption {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self.0 {
-            AppTheme::LightBlue => tr("Blue", "Голубая"),
-            AppTheme::LightGreen => tr("Green", "Зелёная"),
-            AppTheme::LightOrange => tr("Orange", "Оранжевая"),
-            AppTheme::LightPurple => tr("Purple", "Фиолетовая"),
-            AppTheme::Dark => tr("Dark", "Тёмная"),
-        })
+fn option(mode: ThemeType) -> (AppTheme, &'static str) {
+    match mode {
+        ThemeType::LightBlue => (AppTheme::LightBlue, tr("Blue", "Голубая")),
+        ThemeType::LightGreen => (AppTheme::LightGreen, tr("Green", "Зелёная")),
+        ThemeType::LightOrange => (AppTheme::LightOrange, tr("Orange", "Оранжевая")),
+        ThemeType::LightPurple => (AppTheme::LightPurple, tr("Purple", "Фиолетовая")),
+        ThemeType::Dark => (AppTheme::Dark, tr("Dark", "Тёмная")),
     }
+}
+
+pub(super) fn choices() -> impl Iterator<Item = (AppTheme, &'static str)> {
+    ThemeType::ALL.iter().copied().map(option)
 }
 
 pub(super) fn step(current: AppTheme, delta: isize) -> AppTheme {
-    let index = ThemeOption(current).index() as isize;
-    let next = (index + delta).rem_euclid(ThemeType::ALL.len() as isize);
-    ThemeOption::from_kit(ThemeType::ALL[next as usize]).0
-}
-
-pub(super) fn rendered(theme: AppTheme) -> &'static Theme {
-    const COUNT: usize = ThemeType::ALL.len();
-    static THEMES: [OnceLock<Theme>; COUNT] = [const { OnceLock::new() }; COUNT];
-    let index = ThemeOption(theme).index();
-    THEMES[index].get_or_init(|| ThemeType::ALL[index].to_iced_theme())
+    option(kit(current).offset(delta)).0
 }
 
 pub(super) fn palette(app: &App, _: window::Id) -> Theme {
@@ -58,7 +34,7 @@ pub(super) fn palette(app: &App, _: window::Id) -> Theme {
         .preferences
         .as_ref()
         .map_or(app.config.theme, preferences::Draft::theme);
-    rendered(theme).clone()
+    kit(theme).to_iced_theme()
 }
 
 impl App {

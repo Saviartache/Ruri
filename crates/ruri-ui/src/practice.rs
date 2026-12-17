@@ -2,11 +2,9 @@ use super::{Element, Message};
 use ruri_protocol::{Language, language, tr};
 use std::time::Instant;
 use uikit::keyboard::{Event, Key, Modifiers, key::Named};
-use uikit::layout::gap;
 use uikit::theme::Palette;
-use uikit::widget::{column, row, text};
-use uikit::widgets::{Button, typing_line};
-use uikit::{Center, Fill, Subscription, event};
+use uikit::widgets::TypingPractice;
+use uikit::{Subscription, event};
 
 #[derive(Debug, Clone)]
 pub(super) enum Change {
@@ -119,31 +117,18 @@ impl Practice {
             Language::En => format!("{} WPM   {accuracy}% accuracy", self.wpm),
             Language::Ru => format!("{} сл/мин   Точность {accuracy}%", self.wpm),
         };
-        let header = row![
-            Button::secondary(tr("Back", "Назад"))
-                .hug()
-                .on_press(Message::Back),
-            text(progress).width(Fill).align_x(Center),
-            Button::secondary(tr("Next", "Далее"))
-                .hug()
-                .on_press(Message::Practice(Change::Next))
-        ]
-        .align_y(Center);
-        let footer = row![
-            text(stats).width(Fill),
-            Button::secondary(if cfg!(target_os = "macos") {
-                tr("Restart   ⌘R", "Заново   ⌘R")
-            } else {
-                tr("Restart   Ctrl+R", "Заново   Ctrl+R")
-            })
-            .hug()
-            .on_press(Message::Practice(Change::Restart))
-        ]
-        .align_y(Center);
-        let passage = typing_line(line, &self.typed, palette);
-        column![header, passage, footer]
-            .padding(gap::XL)
-            .spacing(gap::LG)
+        let restart = if cfg!(target_os = "macos") {
+            tr("Restart   ⌘R", "Заново   ⌘R")
+        } else {
+            tr("Restart   Ctrl+R", "Заново   Ctrl+R")
+        };
+        TypingPractice::new(line, &self.typed, palette)
+            .navigation(
+                progress,
+                (tr("Back", "Назад"), Message::Back),
+                (tr("Next", "Далее"), Message::Practice(Change::Next)),
+            )
+            .summary(stats, (restart, Message::Practice(Change::Restart)))
             .into()
     }
 }

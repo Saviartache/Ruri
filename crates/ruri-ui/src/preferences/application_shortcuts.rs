@@ -2,9 +2,8 @@ use super::shortcut::Binding;
 use super::{Change, Draft, Element, Plugin, msg, tr};
 use ruri_protocol::Field;
 use uikit::layout::gap;
-use uikit::tokens::type_scale;
-use uikit::widget::{column, row, text};
-use uikit::widgets::{Button, TextInput};
+use uikit::widgets::column;
+use uikit::widgets::{TextInput, form, settings};
 
 const MAX_ROWS: usize = 64;
 
@@ -39,7 +38,7 @@ impl Draft {
         p: &'a Plugin,
     ) -> Element<'a> {
         let value = p.settings.get(&field.id).unwrap_or(&field.default);
-        let mut rows = column![text(&field.title).size(type_scale::LEAD)].spacing(gap::XS);
+        let mut rows = column![].spacing(gap::XS);
         // The extra empty row lets the user start with either the key or the path.
         for (index, line) in lines(value)
             .map(Some)
@@ -54,17 +53,15 @@ impl Draft {
             let path = TextInput::new(tr("Target", "Цель"), path)
                 .id(path_id(plugin, index))
                 .on_input(move |s| msg(Change::ShortcutPath(plugin, index, s)));
-            let mut rule = row![recorder, path].spacing(gap::XS);
-            if line.is_some() {
-                rule = rule.push(
-                    Button::secondary(tr("Remove", "Удалить"))
-                        .hug()
-                        .on_press(msg(Change::RemoveShortcut(plugin, index))),
-                );
-            }
-            rows = rows.push(rule);
+            let remove = line.is_some().then(|| {
+                (
+                    tr("Remove", "Удалить"),
+                    msg(Change::RemoveShortcut(plugin, index)),
+                )
+            });
+            rows = rows.push(settings::shortcut(recorder, path, remove));
         }
-        rows.into()
+        form::stacked(&field.title, rows)
     }
 
     pub(super) fn application_shortcut(&mut self, plugin: usize, row: usize, value: String) {

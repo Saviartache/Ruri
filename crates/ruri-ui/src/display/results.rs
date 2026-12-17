@@ -1,7 +1,6 @@
 use super::*;
 use ruri_protocol::{HostFeatures, PluginIcon};
-use uikit::widget::column;
-use uikit::widgets::{Badge, expression};
+use uikit::widgets::{EmptyState, expression};
 
 fn result_icon(item: &SearchResult) -> char {
     match item.icon {
@@ -32,26 +31,6 @@ pub(crate) fn plugin_icon(icon: PluginIcon) -> char {
     }
 }
 
-fn preview<'a>(item: &SearchResult, host: Option<&HostFeatures>) -> Element<'a> {
-    if host.is_some_and(|h| h.color_preview)
-        && let Some(color) = [&item.title, &item.subtitle].into_iter().find_map(|s| {
-            if s.is_ascii() && s.starts_with('#') {
-                s.parse::<uikit::Color>().ok()
-            } else {
-                None
-            }
-        })
-    {
-        return Glyph::new(glyph::CIRCLE).color(color).into();
-    }
-    let glyph = if matches!(item.icon, Icon::Plugin) {
-        plugin_icon(host.map_or(PluginIcon::Plugin, |h| h.icon))
-    } else {
-        result_icon(item)
-    };
-    Glyph::new(glyph).into()
-}
-
 pub(crate) fn item<'a>(
     item: &'a SearchResult,
     i: usize,
@@ -60,7 +39,14 @@ pub(crate) fn item<'a>(
     source: &'a str,
     theme: AppTheme,
 ) -> Element<'a> {
-    let choice = Choice::new(preview(item, host), &item.title, Message::Pick(i))
+    let icon = host
+        .filter(|h| h.color_preview)
+        .and_then(|_| Glyph::swatch(&item.title).or_else(|| Glyph::swatch(&item.subtitle)))
+        .unwrap_or_else(|| match (item.icon, host) {
+            (Icon::Plugin, Some(host)) => Glyph::new(plugin_icon(host.icon)),
+            _ => Glyph::new(result_icon(item)),
+        });
+    let choice = Choice::new(icon, &item.title, Message::Pick(i))
         .selected(active, SELECTED)
         .source(source)
         .emoji(host.is_some_and(|h| h.grid.is_some()) && item.id == item.title);
@@ -71,7 +57,10 @@ pub(crate) fn item<'a>(
             .is_some_and(|m| m["expression"] == true)
     {
         choice
-            .subtitle(expression(&item.subtitle, theme::rendered(theme).palette()))
+            .subtitle(expression(
+                &item.subtitle,
+                theme::kit(theme).rendered().palette(),
+            ))
             .into()
     } else {
         choice.description(&item.subtitle).into()
@@ -89,24 +78,22 @@ impl App {
         } else {
             (tr("Results", "Результаты"), 0.0)
         };
-        let heading = container(Badge::new(label)).padding([gap::XS, gap::LG]);
-        let mut list = column![].width(Fill).spacing(spacing);
-        for (i, hit) in search.results.iter().enumerate() {
+        let rows = search.results.iter().enumerate().map(|(i, hit)| {
             let plugin = self.plugin(&hit.plugin);
-            list = list.push(item(
+            item(
                 &hit.item,
                 i,
                 i == search.selected,
                 plugin.map(|p| &p.manifest.host),
                 plugin.map_or(&hit.plugin, |p| &p.manifest.name),
                 self.config.theme,
-            ));
-        }
-        let rows = scrollable(list.padding(scrollbar::symmetric([gap::XS, gap::LG])))
+            )
+        });
+        ChoiceList::new(rows)
+            .title(label)
+            .spacing(spacing)
             .id("results")
-            .width(Fill)
-            .height(Fill);
-        column![heading, rows].width(Fill).height(Fill).into()
+            .into()
     }
 
     fn empty_search(&self) -> Element<'_> {
@@ -125,12 +112,6 @@ impl App {
         } else {
             tr("No results", "Ничего не найдено")
         };
-        let empty = column![
-            Glyph::new(glyph::SEARCH),
-            text(message).size(type_scale::TITLE)
-        ]
-        .align_x(Center)
-        .spacing(gap::SM);
-        container(empty).center(Fill).into()
+        EmptyState::new(message).icon(glyph::SEARCH).into()
     }
 }

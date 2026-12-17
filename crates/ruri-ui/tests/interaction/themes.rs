@@ -11,11 +11,11 @@ fn theme_names_match_the_localized_palette_choices() {
         (AppTheme::LightPurple, tr("Purple", "Фиолетовая")),
         (AppTheme::Dark, tr("Dark", "Тёмная")),
     ];
-    let mut options = theme::ThemeOption::all();
+    let mut options = theme::choices();
     for (theme, name) in choices {
         let option = options.next().unwrap();
         assert_eq!(option.0, theme);
-        assert_eq!(option.to_string(), name);
+        assert_eq!(option.1, name);
     }
     assert!(options.next().is_none());
 }

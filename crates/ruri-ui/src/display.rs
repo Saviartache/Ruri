@@ -4,8 +4,10 @@ use uikit::font::glyph;
 use uikit::layout::{Sizable, gap};
 use uikit::scrollbar;
 use uikit::tokens::type_scale;
-use uikit::widget::{column, container, row, scrollable, text};
-use uikit::widgets::{Choice, Draggable, Icon as Glyph, Modal, modal};
+use uikit::widgets::{
+    Choice, ChoiceList, Draggable, Ellipsis, Icon as Glyph, Modal, badge, column, container,
+    ellipsis::Tone, modal, row,
+};
 use uikit::window::{Bar, frame};
 use uikit::{Center, Fill};
 
@@ -43,18 +45,18 @@ impl App {
         )
         .on_drag(Message::Drag);
         if self.pending.is_some() || !self.searching.is_empty() {
-            bar = bar.extra(uikit::widgets::note(tr("Working…", "Выполняется…")));
+            bar = bar.extra(uikit::widgets::Label::note(tr("Working…", "Выполняется…")));
         }
         let body: Element<'_> = if let Some((prompt, _, _)) = &self.confirmation {
-            Modal::new(modal::line(prompt).wrapping(text::Wrapping::WordOrGlyph))
+            Modal::new(modal::line(prompt))
                 .title(tr("Confirm action", "Подтверждение действия"))
-                .tone(modal::Tone::Caution)
+                .tone(badge::Tone::Caution)
                 .rounded(frame::RADIUS)
                 .frame_action(tr("Confirm", "Подтвердить"), Message::Confirm)
                 .frame_action(tr("Cancel  Esc", "Отмена  Esc"), Message::Back)
                 .into()
         } else if let Some(practice) = &self.practice {
-            practice.view(theme::rendered(self.config.theme).palette())
+            practice.view(theme::kit(self.config.theme).rendered().palette())
         } else {
             let inset = scrollbar::corner_inset(frame::RADIUS);
             column![self.toolbar(), self.content()]
@@ -73,25 +75,19 @@ impl App {
 
     fn content(&self) -> Element<'_> {
         if let Some(selected) = self.menu {
-            let mut list = column![].width(Fill);
-            for (i, action) in self.actions().iter().enumerate() {
+            let rows = self.actions().iter().enumerate().map(|(i, action)| {
                 let active = i == selected;
-                list = list.push(
-                    Choice::new(
-                        Glyph::new(action_icon(action)),
-                        &action.title,
-                        Message::Execute(i),
-                    )
-                    .compact()
-                    .selected(active, SELECTED)
-                    .source(if active { "Enter" } else { "" }),
-                );
-            }
-            return scrollable(list.padding(scrollbar::symmetric([gap::XS, gap::LG])))
-                .id("actions")
-                .width(Fill)
-                .height(Fill)
-                .into();
+                Choice::new(
+                    Glyph::new(action_icon(action)),
+                    &action.title,
+                    Message::Execute(i),
+                )
+                .compact()
+                .selected(active, SELECTED)
+                .source(if active { "Enter" } else { "" })
+                .into()
+            });
+            return ChoiceList::new(rows).id("actions").into();
         }
         if let Some(draft) = &self.preferences {
             draft.view()
