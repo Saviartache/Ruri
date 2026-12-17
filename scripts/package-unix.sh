@@ -2,7 +2,11 @@
 set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
-archive=${1:?Expected output .tar.gz path}
+archive=${1:?Expected output archive path}
+case "$OSTYPE:$archive" in
+    darwin*:*.zip|darwin*:*.tar.gz|linux*:*.tar.gz) ;;
+    *) printf 'Unsupported archive for %s: %s\n' "$OSTYPE" "$archive" >&2; exit 1 ;;
+esac
 source scripts/plugins.sh
 release="${CARGO_TARGET_DIR:-target}/release"
 platform=$(cargo pkgid --locked -p ruri-platform)
@@ -44,10 +48,11 @@ case "$OSTYPE" in
         cp assets/icon.svg "$stage/ruri.svg"
         resources=(bundled ruri.desktop ruri.png ruri.svg)
         ;;
-    *) printf 'Unsupported target: %s\n' "$OSTYPE" >&2; exit 1 ;;
 esac
 
-"$stage/ruri" --version
-bash tests/unix/bundle.sh "$stage"
-export COPYFILE_DISABLE=1
-tar -czf "$archive" README.md docs assets/icon.svg assets/screenshots -C "$stage" ruri "${workers[@]}" "${resources[@]}"
+if [[ "$archive" == *.zip ]]; then
+    ditto -c -k --norsrc "$stage" "$archive"
+else
+    export COPYFILE_DISABLE=1
+    tar -czf "$archive" README.md docs assets/icon.svg assets/screenshots -C "$stage" ruri "${workers[@]}" "${resources[@]}"
+fi

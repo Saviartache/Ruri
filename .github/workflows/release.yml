@@ -1,0 +1,163 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Ruri-windows-x64, runner: windows-2025, ext: zip }
+          - { name: Ruri-linux-x64, runner: ubuntu-24.04, ext: tar.gz }
+          - { name: Ruri-macos-arm64, runner: macos-26, ext: zip }
+          - { name: Ruri-macos-x64, runner: macos-15-intel, ext: zip }
+    env:
+      PACKAGE: ${{ matrix.name }}.${{ matrix.ext }}
+    steps:
+      - name: Checkout client
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read pinned UI kit revision
+        id: kit
+        run: |
+          revision=$(git rev-parse --verify HEAD:vendor/rust-ui-kit)
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout private UI kit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Saviartache/rust-iced-ui
+          ref: ${{ steps.kit.outputs.revision }}
+          path: vendor/rust-ui-kit
+          ssh-key: ${{ secrets.RURI_UIKIT_DEPLOY_KEY }}
+          persist-credentials: false
+
+      - name: Install Linux development packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libx11-dev libxcb1-dev libxkbcommon-dev libwayland-dev \
+            libegl1-mesa-dev libgl1-mesa-dev desktop-file-utils jq
+          desktop-file-validate assets/linux/ruri.desktop
+
+      - run: rustup toolchain install
+      - name: Verify release tag
+        if: github.ref_type == 'tag'
+        run: |
+          id=$(cargo pkgid --locked -p ruri-desktop | tr -d '\r')
+          version=${id##*[#@]}
+          [[ "$GITHUB_REF_NAME" == "v$version" ]] || { echo "Expected tag v$version"; exit 1; }
+
+      - name: Check native dependencies
+        run: |
+          bash vendor/rust-ui-kit/scripts/check-consumer.sh
+          graph=$(cargo tree --workspace --locked --prefix none)
+          if grep -E '^(iced_tiny_skia|gtk|gtk4|gtk-sys|gtk4-sys|libappindicator) v' <<< "$graph"; then
+            echo 'Unexpected renderer or tray dependency'
+            exit 1
+          fi
+          grep -E '^rust-ui-kit v' <<< "$graph"
+          grep -E '^iced_wgpu v' <<< "$graph"
+
+      - name: Check release sources
+        if: github.event_name == 'push'
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test --workspace --locked
+
+      - name: Package Windows executable and plugins
+        if: runner.os == 'Windows'
+        run: |
+          source scripts/plugins.sh
+          cargo build --release --locked -p ruri-desktop "${packages[@]}" --bin ruri --lib
+          stage_dlls target/release dist/windows/bundled
+          cp target/release/ruri.exe dist/windows/Ruri.exe
+          cd dist/windows
+          7z a -tzip "../$PACKAGE" Ruri.exe bundled
+
+      - name: Package macOS application or Linux binaries
+        if: runner.os != 'Windows'
+        run: |
+          mkdir -p dist
+          bash scripts/package-unix.sh "dist/$PACKAGE"
+
+      - name: Verify unpacked Windows plugins
+        if: github.event_name == 'push' && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $bundle = Join-Path $env:RUNNER_TEMP "Тест Ruri"
+          Expand-Archive -LiteralPath "dist/$env:PACKAGE" -DestinationPath $bundle
+          & "$bundle/Ruri.exe" --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./tests/windows/bundle.ps1 $bundle
+
+      - name: Verify unpacked Unix workers
+        if: github.event_name == 'push' && runner.os != 'Windows'
+        run: |
+          bundle="$RUNNER_TEMP/Ruri build"
+          mkdir "$bundle"
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            ditto -x -k "dist/$PACKAGE" "$bundle"
+            codesign --verify --deep --strict "$bundle/Ruri.app"
+          else
+            tar -xzf "dist/$PACKAGE" -C "$bundle"
+          fi
+          "$bundle/ruri" --version
+          bash tests/unix/bundle.sh "$bundle"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: dist/${{ env.PACKAGE }}
+          if-no-files-found: error
+          archive: false
+
+  release:
+    needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: archives
+          merge-multiple: true
+          skip-decompress: true
+      - name: Publish Ruri packages
+        working-directory: archives
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          files=(Ruri-windows-x64.zip Ruri-linux-x64.tar.gz Ruri-macos-arm64.zip Ruri-macos-x64.zip)
+          sha256sum -- "${files[@]}" > SHA256SUMS
+          flags=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" "${files[@]}" SHA256SUMS \
+            --verify-tag --title "$GITHUB_REF_NAME" --generate-notes "${flags[@]}"
