@@ -1,11 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 256 256">
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
   <title>Ōruri</title>
   <defs>
-    <path id="bird" fill-rule="evenodd" d="M29 15C62 51 108 62 144 77C168 62 181 54 199 54Q221 54 230 73L248 77L224 95
-      C205 144 178 161 130 174C86 186 52 224 12 241C37 201 78 181 94 151Q49 142 30 98
-      C90 136 120 102 161 103C111 92 90 121 51 85Q27 62 29 15Z
-      M197 79a11 11 0 1 0 22 0a11 11 0 1 0-22 0Z"/>
+    <path id="bird" fill-rule="evenodd" d="M13 18C9 10 11 6 16 10
+      Q20 13 32 21Q36 13 44 14Q51 15 52 24
+      C58 23 57 26 52 29C49 40 42 45 32 46
+      C24 57 14 59 20 48C9 57 3 52 17 42L20 39
+      C10 37 6 30 14 30C7 26 6 16 13 18Z
+      M15 22C20 31 29 27 34 34C31 23 21 27 15 22Z
+      M39.5 24a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0Z
+      M26 41C34 41 36 34 47 33Q41 44 26 41Z"/>
   </defs>
-  <use id="edge" href="#bird" display="none" stroke="white" stroke-width="12" stroke-opacity=".85" stroke-linejoin="round"/>
+  <use id="edge" href="#bird" display="none" stroke="white" stroke-width="3" stroke-opacity=".85" stroke-linejoin="round"/>
   <use href="#bird"/>
 </svg>

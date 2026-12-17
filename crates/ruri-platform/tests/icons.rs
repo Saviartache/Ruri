@@ -7,10 +7,19 @@ fn check_bird(image: &Pixmap, size: u32, mac: bool) {
     assert_eq!((image.width(), image.height()), (size, size));
     let mark = if mac { size * 13 / 16 } else { size };
     let at = |v| ((size - mark) * 128 + v * mark) / 256;
-    let eye = image.pixel(at(214), at(75)).unwrap();
-    assert_eq!(eye.red(), 255, "white eye at {size}px");
-    let wing = image.pixel(at(110), at(90)).unwrap();
+    let eye = image.pixel(at(185), at(88)).unwrap();
+    assert!(eye.red() < 80 && eye.green() < 105, "eye at {size}px");
+    assert_eq!(eye.alpha(), 255);
+    if mark >= 64 {
+        assert_eq!(image.pixel(at(179), at(82)).unwrap().red(), 255);
+    }
+    let wing = image.pixel(at(64), at(80)).unwrap();
     assert!(wing.blue() > 200 && wing.red() < 90, "wing at {size}px");
+    let belly = image.pixel(at(148), at(164)).unwrap();
+    assert!(
+        belly.green() > 190 && belly.blue() > 230,
+        "belly at {size}px"
+    );
     if mac {
         assert!(image.pixels().iter().all(|p| p.alpha() == 255));
     } else {
@@ -53,8 +62,9 @@ fn tray_preserves_the_eye_and_adds_contrast_only_around_the_template() {
     let outlined = Pixmap::load_png(Path::new(OUT).join("tray-contrast.png")).unwrap();
     for icon in [&template, &outlined] {
         assert_eq!((icon.width(), icon.height()), (64, 64));
-        assert_eq!(icon.pixel(52, 19).unwrap().alpha(), 0);
-        assert_eq!(icon.pixel(34, 32).unwrap().alpha(), 255);
+        assert_eq!(icon.pixel(43, 24).unwrap().alpha(), 0);
+        assert_eq!(icon.pixel(20, 20).unwrap().alpha(), 255);
+        assert_eq!(icon.pixel(40, 30).unwrap().alpha(), 255);
         assert_eq!(icon.pixel(0, 0).unwrap().alpha(), 0);
     }
     let mut edge = false;

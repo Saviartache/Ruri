@@ -22,21 +22,20 @@ fn render(tree: &Tree, side: u32, mac: bool) -> Result<Pixmap> {
 }
 
 fn bird(tree: &Tree, side: u32, mac: bool) -> Result<Pixmap> {
-    // Keep the eye on a pixel centre and at least 1.6 pixels wide at small sizes.
     if side >= 64 {
         return render(tree, side, mac);
     }
     let scale = (if mac { 13. / 16. } else { 1. }) * side as f32 / 256.;
     let inset = (side as f32 - 256. * scale) / 2.;
     let align = |v: f32| ((v * scale + inset).floor() + 0.5 - inset) / scale;
-    let eye = format!(
-        r#"cx="{}" cy="{}" r="{}""#,
-        align(214.),
-        align(75.),
-        (0.8 / scale).max(4.8)
-    );
-    let svg = BIRD.replace(r#"cx="214" cy="75" r="4.8""#, &eye);
-    render(&Tree::from_str(&svg, &Options::default())?, side, mac)
+    // Snap the entire eye to the pixel grid. Hide the glint below one pixel.
+    let eye = format!("translate({} {})", align(185.), align(88.));
+    let svg = BIRD.replace("translate(185 88)", &eye);
+    let options = Options {
+        style_sheet: (scale * 11. < 1.).then(|| "#glint { display: none; }".into()),
+        ..Options::default()
+    };
+    render(&Tree::from_str(&svg, &options)?, side, mac)
 }
 
 fn windows_icon(tree: &Tree, out: &Path) -> Result<()> {
