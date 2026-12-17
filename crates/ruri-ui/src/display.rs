@@ -1,11 +1,11 @@
 use super::*;
 use ruri_protocol::{Action, Icon, SearchResult};
-use uikit::font::{glyph, symbol};
+use uikit::font::glyph;
 use uikit::layout::{Sizable, gap};
 use uikit::scrollbar;
 use uikit::tokens::type_scale;
 use uikit::widget::{column, container, row, scrollable, text};
-use uikit::widgets::{Choice, Draggable, Modal, modal};
+use uikit::widgets::{Choice, Draggable, Icon as Glyph, Modal, modal};
 use uikit::window::{Bar, frame};
 use uikit::{Center, Fill};
 
@@ -78,7 +78,7 @@ impl App {
                 let active = i == selected;
                 list = list.push(
                     Choice::new(
-                        symbol(action_icon(action)),
+                        Glyph::new(action_icon(action)),
                         &action.title,
                         Message::Execute(i),
                     )

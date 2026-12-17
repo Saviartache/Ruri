@@ -42,12 +42,14 @@ fn preview<'a>(item: &SearchResult, host: Option<&HostFeatures>) -> Element<'a> 
             }
         })
     {
-        return symbol(glyph::CIRCLE).color(color).into();
+        return Glyph::new(glyph::CIRCLE).color(color).into();
     }
-    if matches!(item.icon, Icon::Plugin) {
-        return symbol(plugin_icon(host.map_or(PluginIcon::Plugin, |h| h.icon))).into();
-    }
-    symbol(result_icon(item)).into()
+    let glyph = if matches!(item.icon, Icon::Plugin) {
+        plugin_icon(host.map_or(PluginIcon::Plugin, |h| h.icon))
+    } else {
+        result_icon(item)
+    };
+    Glyph::new(glyph).into()
 }
 
 pub(crate) fn item<'a>(
@@ -123,9 +125,12 @@ impl App {
         } else {
             tr("No results", "Ничего не найдено")
         };
-        let empty = column![symbol(glyph::SEARCH), text(message).size(type_scale::TITLE)]
-            .align_x(Center)
-            .spacing(gap::SM);
+        let empty = column![
+            Glyph::new(glyph::SEARCH),
+            text(message).size(type_scale::TITLE)
+        ]
+        .align_x(Center)
+        .spacing(gap::SM);
         container(empty).center(Fill).into()
     }
 }
