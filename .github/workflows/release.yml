@@ -30,7 +30,6 @@ jobs:
           - { name: Ruri-windows-x64, runner: windows-2025, ext: zip }
           - { name: Ruri-linux-x64, runner: ubuntu-24.04, ext: tar.gz }
           - { name: Ruri-macos-arm64, runner: macos-26, ext: zip }
-          - { name: Ruri-macos-x64, runner: macos-15-intel, ext: zip }
     env:
       PACKAGE: ${{ matrix.name }}.${{ matrix.ext }}
     steps:
@@ -155,7 +154,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          files=(Ruri-windows-x64.zip Ruri-linux-x64.tar.gz Ruri-macos-arm64.zip Ruri-macos-x64.zip)
+          files=(Ruri-windows-x64.zip Ruri-linux-x64.tar.gz Ruri-macos-arm64.zip)
           sha256sum -- "${files[@]}" > SHA256SUMS
           flags=()
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then flags+=(--prerelease); fi

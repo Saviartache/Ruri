@@ -4,7 +4,10 @@ set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 archive=${1:?Expected output archive path}
 case "$OSTYPE:$archive" in
-    darwin*:*.zip|darwin*:*.tar.gz|linux*:*.tar.gz) ;;
+    darwin*:*.zip|darwin*:*.tar.gz)
+        [[ "$(uname -m)" == arm64 ]] || { echo 'macOS packaging requires Apple Silicon in ARM64 mode' >&2; exit 1; }
+        ;;
+    linux*:*.tar.gz) ;;
     *) printf 'Unsupported archive for %s: %s\n' "$OSTYPE" "$archive" >&2; exit 1 ;;
 esac
 source scripts/plugins.sh
@@ -18,6 +21,12 @@ trap 'rm -rf -- "$stage"' EXIT
 
 case "$OSTYPE" in
     darwin*)
+        for binary in ruri "${workers[@]}"; do
+            [[ "$(lipo -archs "$release/$binary")" == arm64 ]] || {
+                printf 'Expected an ARM64 executable for %s\n' "$binary" >&2
+                exit 1
+            }
+        done
         contents="$stage/Ruri.app/Contents"
         mkdir -p "$contents/MacOS" "$contents/Resources"
         cp "$release/ruri" "$contents/MacOS/"

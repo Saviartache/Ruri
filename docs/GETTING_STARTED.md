@@ -11,7 +11,6 @@
 | Windows x64 | `Ruri-windows-x64.zip` | `Ruri.exe` |
 | Linux x64 | `Ruri-linux-x64.tar.gz` | `./ruri` |
 | macOS на Apple Silicon | `Ruri-macos-arm64.zip` | `Ruri.app` |
-| macOS на Intel | `Ruri-macos-x64.zip` | `Ruri.app` |
 
 В Windows оставьте папку `bundled/` с DLL плагинов рядом с `Ruri.exe`. Иконки приложения и трея встроены в EXE.
 
@@ -75,13 +74,13 @@ rustup target add x86_64-pc-windows-gnu
 
 ### Упаковка для macOS и Linux
 
-Установите `jq` и запустите `bash scripts/package-unix.sh Ruri-linux-x64.tar.gz` на Linux. На Mac используйте `bash scripts/package-unix.sh Ruri-macos-arm64.zip` для Apple Silicon или `bash scripts/package-unix.sh Ruri-macos-x64.zip` для Intel. Скрипт собирает приложение для архитектуры текущего компьютера и подписывает его локально на macOS.
+Установите `jq`. На Linux x64 выполните `bash scripts/package-unix.sh Ruri-linux-x64.tar.gz`. На Mac с Apple Silicon выполните `bash scripts/package-unix.sh Ruri-macos-arm64.zip`. Перед локальной подписью скрипт проверит, что приложение и все плагины собраны для ARM64.
 
 ### GitHub Actions
 
-Для сборки без публикации откройте **Actions → release → Run workflow**. Четыре архива будут доступны в артефактах запуска. Обычный push в `main` сборку не запускает.
+Для сборки без публикации откройте **Actions → release → Run workflow**. Три архива будут доступны в артефактах запуска. Обычный push в `main` сборку не запускает.
 
-Отправка тега `vX.Y.Z`, совпадающего с версией `ruri-desktop`, запускает сборку, тесты и проверку плагинов в распакованных архивах. После успеха всех четырёх заданий GitHub публикует архивы и файл `SHA256SUMS` в Releases. Теги с суффиксом через дефис создают предварительный выпуск.
+Отправка тега `vX.Y.Z`, совпадающего с версией `ruri-desktop`, запускает сборку, тесты и проверку плагинов в распакованных архивах. После успеха всех трёх заданий GitHub публикует архивы и файл `SHA256SUMS` в Releases. Теги с суффиксом через дефис создают предварительный выпуск.
 
 ## Техническая документация
 
