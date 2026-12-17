@@ -61,6 +61,10 @@ jobs:
       - name: Check native dependencies
         shell: bash
         run: |
+          # The Debian container runs git grep as a different user from the checkout owner.
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="$PWD"
+          fi
           bash vendor/rust-ui-kit/scripts/check-consumer.sh
           graph="$(cargo tree --workspace --locked --prefix none)"
           if grep -E '^(iced_tiny_skia|gtk|gtk4|gtk-sys|gtk4-sys|libappindicator) v' <<< "$graph"; then
