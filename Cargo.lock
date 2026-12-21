@@ -3513,7 +3513,7 @@ dependencies = [
 
 [[package]]
 name = "rust-ui-kit"
-version = "4.1.0"
+version = "4.2.0"
 dependencies = [
  "iced",
  "num-traits",
