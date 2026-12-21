@@ -1478,7 +1478,7 @@ dependencies = [
 
 [[package]]
 name = "hello-plugin"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ruri-core",
  "ruri-plugin-sdk",
@@ -3262,7 +3262,7 @@ dependencies = [
 
 [[package]]
 name = "ruri-app-catalog"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "dirs",
  "ruri-plugin-sdk",
@@ -3272,7 +3272,7 @@ dependencies = [
 
 [[package]]
 name = "ruri-applications"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "core-foundation 0.10.1",
  "notify",
@@ -3290,7 +3290,7 @@ dependencies = [
 
 [[package]]
 name = "ruri-calculator"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "open",
  "ruri-plugin-sdk",
@@ -3302,7 +3302,7 @@ dependencies = [
 
 [[package]]
 name = "ruri-calendar"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "jiff",
  "objc2-core-foundation",
@@ -3316,7 +3316,7 @@ dependencies = [
 
 [[package]]
 name = "ruri-clipboard"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
@@ -3333,7 +3333,7 @@ dependencies = [
 
 [[package]]
 name = "ruri-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ruri-protocol",
  "ruri-storage",
@@ -3345,7 +3345,7 @@ dependencies = [
 
 [[package]]
 name = "ruri-desktop"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ruri-core",
  "ruri-platform",
@@ -3357,7 +3357,7 @@ dependencies = [
 
 [[package]]
 name = "ruri-emoji"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "emoji-names",
  "emojis",
@@ -3366,7 +3366,7 @@ dependencies = [
 
 [[package]]
 name = "ruri-files"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "dirs",
  "ignore",
@@ -3384,7 +3384,7 @@ dependencies = [
 
 [[package]]
 name = "ruri-platform"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "global-hotkey",
  "interprocess",
@@ -3405,7 +3405,7 @@ dependencies = [
 
 [[package]]
 name = "ruri-plugin-sdk"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ruri-protocol",
  "serde_json",
@@ -3414,7 +3414,7 @@ dependencies = [
 
 [[package]]
 name = "ruri-protocol"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -3424,7 +3424,7 @@ dependencies = [
 
 [[package]]
 name = "ruri-snippets"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ruri-plugin-sdk",
  "ruri-storage",
@@ -3435,7 +3435,7 @@ dependencies = [
 
 [[package]]
 name = "ruri-storage"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "chacha20poly1305",
  "dirs",
@@ -3448,7 +3448,7 @@ dependencies = [
 
 [[package]]
 name = "ruri-system"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "objc2-app-kit 0.3.2",
  "objc2-core-graphics",
@@ -3461,14 +3461,14 @@ dependencies = [
 
 [[package]]
 name = "ruri-typing"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ruri-plugin-sdk",
 ]
 
 [[package]]
 name = "ruri-ui"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "objc2-app-kit 0.3.2",
  "ruri-core",
@@ -3482,7 +3482,7 @@ dependencies = [
 
 [[package]]
 name = "ruri-windows"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "core-foundation 0.10.1",
  "objc2 0.6.5",
